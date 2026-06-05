@@ -133,7 +133,7 @@ def main():
 
     # ── 构建邮件 ──
     msg = MIMEMultipart("mixed")
-    msg["Subject"] = f"🌅 SunsetWx 霞光预报 — {now.strftime('%m/%d %H:%M')}"
+    msg["Subject"] = f"🌅 SunsetWx 霞光预报(Github) — {now.strftime('%m/%d %H:%M')}"
     msg["From"] = SENDER
     msg["To"] = TO
 
