@@ -5,7 +5,8 @@ env:
 
 on:
   schedule:
-    - cron: "13 */6 * * *"
+    # 北京时间 00:00 起，每 2 小时一次 (UTC+8)
+    - cron: "0 16,18,20,22,0,2,4,6,8,10,12,14 * * *"
   workflow_dispatch:
 
 jobs:
