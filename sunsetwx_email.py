@@ -9,6 +9,8 @@ import smtplib
 import subprocess
 import os
 import datetime
+from zoneinfo import ZoneInfo
+BEIJING = ZoneInfo("Asia/Shanghai")
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
@@ -89,7 +91,7 @@ def html_card(label, cid, orig_kb, card_kb):
 
 
 def main():
-    now = datetime.datetime.now()
+    now = datetime.datetime.now(BEIJING)
     ts = now.strftime("%Y%m%d_%H%M")
     print(f"[{ts}] SunsetWx 霞光预报启动 …", flush=True)
 
