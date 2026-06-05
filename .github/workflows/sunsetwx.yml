@@ -2,17 +2,13 @@ name: SunsetWx 霞光预报推送
 
 on:
   schedule:
-    # 每 6 小时执行一次 (UTC 时间, 分钟用 13 避开整点高峰)
-    # GitHub Actions cron: 分 时 日 月 周 (5 字段, POSIX)
     - cron: "13 */6 * * *"
-  workflow_dispatch:  # 允许手动触发
+  workflow_dispatch:
 
 jobs:
   sunsetwx:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-        env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
       - name: 检出仓库
@@ -28,6 +24,7 @@ jobs:
 
       - name: 执行霞光预报推送
         env:
+          FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
