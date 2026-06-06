@@ -153,7 +153,7 @@ def main():
 <div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">
 <div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>
 <div style="font-size:10px;color:#888;">{url_html}</div></div>
-<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每6小时自动推送 · GFS全球预报</p>
+<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时自动推送 · GFS全球预报</p>
 </div></div></body></html>"""
     related.attach(MIMEText(html, "html", "utf-8"))
 
