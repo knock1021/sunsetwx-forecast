@@ -147,13 +147,13 @@ def main():
 <body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:10px;margin:0;">
 <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.1);">
 <div style="background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);color:#fff;padding:14px 16px;">
-<h2 style="margin:0;font-size:17px;">🌅 SunsetWx 霞光预报</h2>
+<h2 style="margin:0;font-size:17px;">🌅SunsetWx 霞光预报</h2>
 <p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS全球高分辨率 · {now.strftime('%m/%d %H:%M')} UTC+8</p></div>
 <div style="padding:8px 14px 14px;">{ch}
 <div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">
 <div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>
 <div style="font-size:10px;color:#888;">{url_html}</div></div>
-<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时自动推送 · GFS全球预报</p>
+<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时推送 · by ZQY · GFS </p>
 </div></div></body></html>"""
     related.attach(MIMEText(html, "html", "utf-8"))
 
