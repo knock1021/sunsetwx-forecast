@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SunsetWx 霞光预报 — GFS 全球高分辨率
+SunsetWx 霞光预报 — GFS 全球高分辨率 (3h + 6h)
 从 SunsetWx.com 拉取日落/日出预报图，处理后通过 QQ 邮箱 SMTP 发送。
 用于 GitHub Actions 定时触发。敏感信息通过环境变量注入。
 """
@@ -26,8 +26,10 @@ TO = os.environ["SMTP_TO"]
 WIDTH = 700
 
 URLS = [
-    ("Sunset", "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
-    ("Sunrise", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
+    ("Sunset_3h", "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
+    ("Sunrise_3h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
+    ("Sunset_6h", "https://www.sunsetwx.com/sunset/gfssunset_world_f4.png"),
+    ("Sunrise_6h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f4.png"),
 ]
 
 
@@ -80,14 +82,25 @@ def make_card(orig_fp, label, ts):
 
 
 def html_card(label, cid, orig_kb, card_kb):
-    """单张卡片 HTML"""
-    emoji = "🌅" if label == "Sunset" else "🌄"
-    title = "日落 Sunset" if label == "Sunset" else "日出 Sunrise"
+    """单张卡片 HTML，自动识别 Sunset/Sunrise 及 3h/6h"""
+    if "Sunset" in label:
+        emoji, title = "🌅", "日落 Sunset"
+    else:
+        emoji, title = "🌄", "日出 Sunrise"
+    if "_3h" in label:
+        horizon = "未来3小时"
+    else:
+        horizon = "未来6小时"
     return f"""<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">
-<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title}</div>
+<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title} · {horizon}</div>
 <img src="cid:{cid}" style="width:100%;height:auto;border-radius:6px;display:block;">
 <div style="font-size:10px;color:#999;margin-top:4px;padding:0 4px;display:flex;justify-content:space-between;">
 <span>GFS全球高分辨率</span><span>预览{card_kb}KB | 附件{orig_kb}KB</span></div></div>"""
+
+
+def section_header(text):
+    """分组标题"""
+    return f"""<div style="background:#f0ebe3;border-radius:8px;padding:6px 12px;margin:12px 0 4px;font-weight:700;font-size:12px;color:#8b7355;text-align:center;">⏱ {text}</div>"""
 
 
 def main():
@@ -102,7 +115,8 @@ def main():
         emoji = "✅" if status == "OK" else "❌"
         url_status.append(f"{emoji} {label}: {status} ({latency}ms)")
         print(f"  URL {label}: {status} ({latency}ms)", flush=True)
-    url_html = "<br>".join(url_status)
+    url_html = "
+".join(url_status)
 
     # ── 下载 ──
     downloaded = []
@@ -139,7 +153,15 @@ def main():
 
     related = MIMEMultipart("related")
     ch = ""
+    in_section_3h = False
+    in_section_6h = False
     for label, cfp, ckb, orig_kb in cards:
+        if "_3h" in label and not in_section_3h:
+            ch += section_header("未来 3 小时")
+            in_section_3h = True
+        elif "_6h" in label and not in_section_6h:
+            ch += section_header("未来 6 小时")
+            in_section_6h = True
         cid = f"{label.lower()}_card"
         ch += html_card(label, cid, orig_kb, ckb)
 
