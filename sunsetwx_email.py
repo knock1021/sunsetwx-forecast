@@ -25,9 +25,12 @@ PASS = os.environ["SMTP_PASS"]
 TO = os.environ["SMTP_TO"]
 WIDTH = 700
 
+# 【改动1】增加 f3 (6小时预报)
 URLS = [
     ("Sunset", "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
     ("Sunrise", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
+    ("Sunset_6h", "https://www.sunsetwx.com/sunset/gfssunset_world_f3.png"),
+    ("Sunrise_6h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f3.png"),
 ]
 
 
@@ -79,12 +82,21 @@ def make_card(orig_fp, label, ts):
     return fp, os.path.getsize(fp) // 1024
 
 
+# 【改动2】自动识别 Sunset/Sunrise 和 3h/6h
 def html_card(label, cid, orig_kb, card_kb):
     """单张卡片 HTML"""
-    emoji = "🌅" if label == "Sunset" else "🌄"
-    title = "日落 Sunset" if label == "Sunset" else "日出 Sunrise"
+    if "Sunset" in label:
+        emoji = "🌅"
+        title = "日落 Sunset"
+    else:
+        emoji = "🌄"
+        title = "日出 Sunrise"
+    if "_6h" in label:
+        horizon = " · 未来6小时"
+    else:
+        horizon = " · 未来3小时"
     return f"""<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">
-<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title}</div>
+<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title}{horizon}</div>
 <img src="cid:{cid}" style="width:100%;height:auto;border-radius:6px;display:block;">
 <div style="font-size:10px;color:#999;margin-top:4px;padding:0 4px;display:flex;justify-content:space-between;">
 <span>GFS全球高分辨率</span><span>预览{card_kb}KB | 附件{orig_kb}KB</span></div></div>"""
@@ -102,7 +114,8 @@ def main():
         emoji = "✅" if status == "OK" else "❌"
         url_status.append(f"{emoji} {label}: {status} ({latency}ms)")
         print(f"  URL {label}: {status} ({latency}ms)", flush=True)
-    url_html = "<br>".join(url_status)
+    url_html = "
+".join(url_status)
 
     # ── 下载 ──
     downloaded = []
@@ -133,7 +146,8 @@ def main():
 
     # ── 构建邮件 ──
     msg = MIMEMultipart("mixed")
-    msg["Subject"] = f"🌅SunsetWx 霞光预报Git — {now.strftime('%m/%d %H:%M')}"
+    # 【改动3】标题加 3h+6h 标识
+    msg["Subject"] = f"🌅SunsetWx 霞光预报Git(3h+6h) — {now.strftime('%m/%d %H:%M')}"
     msg["From"] = SENDER
     msg["To"] = TO
 
