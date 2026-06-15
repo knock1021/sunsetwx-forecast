@@ -86,13 +86,14 @@ def card_html(label, cid, orig_kb, card_kb):
     else:
         title = "Sunrise Forecast " + hours
     lines = [
-        '<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;',
-        'box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">',
-        '<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">',
+        '<div style="width:100%;box-sizing:border-box;background:#fff;',
+        'border-radius:0;padding:10px 14px;margin:0;',
+        'border-bottom:1px solid #eee;">',
+        '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">',
         emoji, " ", title, "</div>",
         '<img src="cid:', cid,
         '" style="width:100%;height:auto;border-radius:6px;display:block;">',
-        '<div style="font-size:10px;color:#999;margin-top:4px;padding:0 4px;',
+        '<div style="font-size:10px;color:#999;margin-top:4px;',
         "display:flex;justify-content:space-between;",
         '">',
         "<span>GFS全球高分辨率</span>",
@@ -175,11 +176,11 @@ def main():
         '<h2 style="margin:0;font-size:17px;">🌅SunsetWx 霞光预报</h2>',
         '<p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS全球高分辨率 · ',
         time_str, " UTC+8</p></div>",
-        '<div style="padding:8px 14px 14px;">', ch,
-        '<div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">',
+        '<div style="padding:0;">', ch,
+        '<div style="width:100%;box-sizing:border-box;background:#f8f9fa;padding:10px 14px;border-bottom:1px solid #eee;">',
         '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>',
         url_rows, "</div>",
-        '<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时推送 · GFS · by ZQY </p>',
+        '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每2小时推送 · GFS · by ZQY </p>',
         "</div></div></body></html>",
     ])
     related.attach(MIMEText(html, "html", "utf-8"))
