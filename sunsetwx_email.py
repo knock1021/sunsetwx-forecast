@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-SunsetWx - GFS f2(3h) + f3(6h)
+SunsetWx 霞光预报 — GFS 全球高分辨率
+拉取日落/日出预报图（f2=3h, f3=6h），处理后通过 QQ 邮箱 SMTP 发送。
+用于 GitHub Actions 定时触发。敏感信息通过环境变量注入。
 """
 
 import smtplib
@@ -86,8 +88,10 @@ def card_html(label, cid, orig_kb, card_kb):
     else:
         title = "\u65e5\u51fa Sunrise\uff08\u672a\u6765" + hours + "\uff09"
     lines = [
-        '<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;',
-        'box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">',
+        '<div style="width:100%;box-sizing:border-box;background:#fff;',
+        "border-radius:10px;padding:8px;margin:8px 0;",
+        "box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;",
+        '">',
         '<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">',
         emoji, " ", title, "</div>",
         '<img src="cid:', cid,
@@ -104,7 +108,7 @@ def card_html(label, cid, orig_kb, card_kb):
 
 def status_row(item):
     return (
-        '<div style="font-size:10px;color:#888;line-height:1.6;">'
+        '<div style="width:100%;box-sizing:border-box;font-size:10px;color:#888;line-height:1.6;">'
         + item
         + "</div>"
     )
@@ -182,7 +186,7 @@ def main():
         '<p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS\u5168\u7403\u9ad8\u5206\u8fa8\u7387 \u00b7 ',
         time_str, " UTC+8</p></div>",
         '<div style="padding:8px 14px 14px;">', ch,
-        '<div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">',
+        '<div style="width:100%;box-sizing:border-box;background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">',
         '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">\U0001f4e1 URL \u76d1\u6d4b\u72b6\u6001</div>',
         url_rows, "</div>",
         '<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">\u6bcf2\u5c0f\u65f6\u63a8\u9001 \u00b7 GFS \u00b7 by ZQY </p>',
