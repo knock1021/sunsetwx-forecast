@@ -93,12 +93,7 @@ def card_html(label, cid, orig_kb, card_kb):
         emoji, " ", title, "</div>",
         '<img src="cid:', cid,
         '" style="width:100%;height:auto;border-radius:6px;display:block;">',
-        '<div style="font-size:10px;color:#999;margin-top:4px;',
-        "display:flex;justify-content:space-between;",
-        '">',
-        "<span>GFS全球高分辨率</span>",
-        "<span>预览", str(card_kb), "KB | 附件", str(orig_kb), "KB</span>",
-        "</div></div>",
+        "</div>",
     ]
     return "".join(lines)
 
