@@ -80,7 +80,7 @@ def make_card(orig_fp, label, ts):
 def card_html(label, cid, orig_kb, card_kb):
     is_sunset = "Sunset" in label
     hours = "3h" if "_3h" in label else "9h"
-    emoji = "\U0001f305" if is_sunset else "\U0001f304"
+    emoji = "🌅" if is_sunset else "🌄"
     if is_sunset:
         title = "Sunset Forecast " + hours
     else:
@@ -95,8 +95,8 @@ def card_html(label, cid, orig_kb, card_kb):
         '<div style="font-size:10px;color:#999;margin-top:4px;padding:0 4px;',
         "display:flex;justify-content:space-between;",
         '">',
-        "<span>GFS\u5168\u7403\u9ad8\u5206\u8fa8\u7387</span>",
-        "<span>\u9884\u89c8", str(card_kb), "KB | \u9644\u4ef6", str(orig_kb), "KB</span>",
+        "<span>GFS全球高分辨率</span>",
+        "<span>预览", str(card_kb), "KB | 附件", str(orig_kb), "KB</span>",
         "</div></div>",
     ]
     return "".join(lines)
@@ -118,7 +118,7 @@ def main():
     url_status = []
     for label, url in URLS:
         status, latency, error = check_url(url)
-        emoji = "\u2705" if status == "OK" else "\u274c"
+        emoji = "✅" if status == "OK" else "❌"
         item = emoji + " " + label + ": " + status + " (" + str(latency) + "ms)"
         url_status.append(item)
         print("  URL " + label + ": " + status + " (" + str(latency) + "ms)", flush=True)
@@ -134,14 +134,11 @@ def main():
 
     if not downloaded:
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = (
-            "\u26a0\ufe0f \u971e\u5149\u56fe\u4e0b\u8f7d\u5931\u8d25 \u2014 "
-            + now.strftime("%m/%d %H:%M")
-        )
+        msg["Subject"] = "⚠️ 霞光图下载失败 — " + now.strftime("%m/%d %H:%M")
         msg["From"] = SENDER
         msg["To"] = TO
         body = (
-            "<h2>\u26a0\ufe0f \u4e0b\u8f7d\u5931\u8d25</h2>"
+            "<h2>⚠️ 下载失败</h2>"
             + "<p>" + str(now) + "</p>"
             + "<pre>" + url_pre + "</pre>"
         )
@@ -157,10 +154,7 @@ def main():
         cards.append((label, cfp, ckb, orig_kb))
 
     msg = MIMEMultipart("mixed")
-    msg["Subject"] = (
-        "\U0001f305SunsetWx \u971e\u5149\u9884\u62a5Git \u2014 "
-        + now.strftime("%m/%d %H:%M")
-    )
+    msg["Subject"] = "🌅SunsetWx 霞光预报Git — " + now.strftime("%m/%d %H:%M")
     msg["From"] = SENDER
     msg["To"] = TO
 
@@ -178,14 +172,14 @@ def main():
         '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
         'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
         '<div style="background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);color:#fff;padding:14px 16px;">',
-        '<h2 style="margin:0;font-size:17px;">\U0001f305SunsetWx \u971e\u5149\u9884\u62a5</h2>',
-        '<p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS\u5168\u7403\u9ad8\u5206\u8fa8\u7387 \u00b7 ',
+        '<h2 style="margin:0;font-size:17px;">🌅SunsetWx 霞光预报</h2>',
+        '<p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS全球高分辨率 · ',
         time_str, " UTC+8</p></div>",
         '<div style="padding:8px 14px 14px;">', ch,
         '<div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">',
-        '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">\U0001f4e1 URL \u76d1\u6d4b\u72b6\u6001</div>',
+        '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>',
         url_rows, "</div>",
-        '<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">\u6bcf2\u5c0f\u65f6\u63a8\u9001 \u00b7 GFS \u00b7 by ZQY </p>',
+        '<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时推送 · GFS · by ZQY </p>',
         "</div></div></body></html>",
     ])
     related.attach(MIMEText(html, "html", "utf-8"))
