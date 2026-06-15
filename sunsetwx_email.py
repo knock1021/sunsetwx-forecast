@@ -169,7 +169,7 @@ def main():
     html = "".join([
         '<!DOCTYPE html><html><head>',
         '<meta name="viewport" content="width=device-width,initial-scale=1"></head>',
-        '<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:10px;margin:0;">',
+        '<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:0;margin:0;">',
         '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
         'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
         '<div style="background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);color:#fff;padding:14px 16px;">',
