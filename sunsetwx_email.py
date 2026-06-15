@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 SunsetWx 霞光预报 — GFS 全球高分辨率
-从 SunsetWx.com 拉取日落/日出预报图，处理后通过 QQ 邮箱 SMTP 发送。
+从 SunsetWx.com 拉取日落/日出预报图（f2=3h, f3=6h），处理后通过 QQ 邮箱 SMTP 发送。
 用于 GitHub Actions 定时触发。敏感信息通过环境变量注入。
 """
 
@@ -25,9 +25,12 @@ PASS = os.environ["SMTP_PASS"]
 TO = os.environ["SMTP_TO"]
 WIDTH = 700
 
+# f2 = 未来3小时  f3 = 未来6小时
 URLS = [
-    ("Sunset", "https://www.sunsetwx.com/sunset/gfssunset_world_f3.png"),
-    ("Sunrise", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f3.png"),
+    ("Sunset_3h",  "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
+    ("Sunset_6h",  "https://www.sunsetwx.com/sunset/gfssunset_world_f3.png"),
+    ("Sunrise_3h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
+    ("Sunrise_6h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f3.png"),
 ]
 
 
@@ -81,8 +84,10 @@ def make_card(orig_fp, label, ts):
 
 def html_card(label, cid, orig_kb, card_kb):
     """单张卡片 HTML"""
-    emoji = "🌅" if label == "Sunset" else "🌄"
-    title = "日落 Sunset" if label == "Sunset" else "日出 Sunrise"
+    is_sunset = "Sunset" in label
+    hours = "3h" if "_3h" in label else "6h"
+    emoji = "🌅" if is_sunset else "🌄"
+    title = f"日落 Sunset（未来{hours}）" if is_sunset else f"日出 Sunrise（未来{hours}）"
     return f"""<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">
 <div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title}</div>
 <img src="cid:{cid}" style="width:100%;height:auto;border-radius:6px;display:block;">
@@ -102,7 +107,8 @@ def main():
         emoji = "✅" if status == "OK" else "❌"
         url_status.append(f"{emoji} {label}: {status} ({latency}ms)")
         print(f"  URL {label}: {status} ({latency}ms)", flush=True)
-    url_html = "<br>".join(url_status)
+    url_html = "
+".join(url_status)
 
     # ── 下载 ──
     downloaded = []
