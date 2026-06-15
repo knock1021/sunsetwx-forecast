@@ -82,9 +82,9 @@ def card_html(label, cid, orig_kb, card_kb):
     hours = "3h" if "_3h" in label else "9h"
     emoji = "\U0001f305" if is_sunset else "\U0001f304"
     if is_sunset:
-        title = "\u65e5\u843d Sunset\uff08\u672a\u6765" + hours + "\uff09"
+        title = "Sunset Forecast " + hours
     else:
-        title = "\u65e5\u51fa Sunrise\uff08\u672a\u6765" + hours + "\uff09"
+        title = "Sunrise Forecast " + hours
     lines = [
         '<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;',
         'box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">',
