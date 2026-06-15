@@ -87,12 +87,19 @@ def html_card(label, cid, orig_kb, card_kb):
     is_sunset = "Sunset" in label
     hours = "3h" if "_3h" in label else "6h"
     emoji = "🌅" if is_sunset else "🌄"
-    title = f"日落 Sunset（未来{hours}）" if is_sunset else f"日出 Sunrise（未来{hours}）"
-    return f"""<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">
-<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title}</div>
-<img src="cid:{cid}" style="width:100%;height:auto;border-radius:6px;display:block;">
-<div style="font-size:10px;color:#999;margin-top:4px;padding:0 4px;display:flex;justify-content:space-between;">
-<span>GFS全球高分辨率</span><span>预览{card_kb}KB | 附件{orig_kb}KB</span></div></div>"""
+    title = (
+        f"日落 Sunset（未来{hours}）"
+        if is_sunset
+        else f"日出 Sunrise（未来{hours}）"
+    )
+    return (
+        '<div style="background:#fff;border-radius:10px;padding:8px;margin:8px 0;'
+        'box-shadow:0 1px 4px rgba(0,0,0,.06);border:1px solid #eee;">'
+        f'<div style="font-weight:700;font-size:14px;margin-bottom:6px;padding:0 4px;">{emoji} {title}</div>'
+        f'<img src="cid:{cid}" style="width:100%;height:auto;border-radius:6px;display:block;">'
+        '<div style="font-size:10px;color:#999;margin-top:4px;padding:0 4px;display:flex;justify-content:space-between;">'
+        f"<span>GFS全球高分辨率</span><span>预览{card_kb}KB | 附件{orig_kb}KB</span></div></div>"
+    )
 
 
 def main():
@@ -122,10 +129,13 @@ def main():
         msg["Subject"] = f"⚠️ 霞光图下载失败 — {now.strftime('%m/%d %H:%M')}"
         msg["From"] = SENDER
         msg["To"] = TO
-        msg.attach(MIMEText(
-            f"<h2>⚠️ 下载失败</h2><p>{now}</p><pre>{url_html}</pre>",
-            "html", "utf-8",
-        ))
+        msg.attach(
+            MIMEText(
+                f"<h2>⚠️ 下载失败</h2><p>{now}</p><pre>{url_html}</pre>",
+                "html",
+                "utf-8",
+            )
+        )
         with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=60) as s:
             s.login(SENDER, PASS)
             s.send_message(msg)
@@ -149,25 +159,30 @@ def main():
         cid = f"{label.lower()}_card"
         ch += html_card(label, cid, orig_kb, ckb)
 
-    html = f"""<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:10px;margin:0;">
-<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.1);">
-<div style="background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);color:#fff;padding:14px 16px;">
-<h2 style="margin:0;font-size:17px;">🌅SunsetWx 霞光预报</h2>
-<p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS全球高分辨率 · {now.strftime('%m/%d %H:%M')} UTC+8</p></div>
-<div style="padding:8px 14px 14px;">{ch}
-<div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">
-<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>
-<div style="font-size:10px;color:#888;">{url_html}</div></div>
-<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时推送 · GFS · by ZQY </p>
-</div></div></body></html>"""
+    html = (
+        '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+        '<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:10px;margin:0;">'
+        '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;'
+        'box-shadow:0 2px 12px rgba(0,0,0,.1);">'
+        '<div style="background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);color:#fff;padding:14px 16px;">'
+        '<h2 style="margin:0;font-size:17px;">🌅SunsetWx 霞光预报</h2>'
+        f'<p style="margin:3px 0 0;opacity:.85;font-size:11px;">GFS全球高分辨率 · {now.strftime("%m/%d %H:%M")} UTC+8</p></div>'
+        f'<div style="padding:8px 14px 14px;">{ch}'
+        '<div style="background:#f8f9fa;border-radius:8px;padding:10px 12px;margin-top:10px;border:1px solid #e9ecef;">'
+        '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>'
+        f'<div style="font-size:10px;color:#888;">{url_html}</div></div>'
+        '<p style="color:#bbb;font-size:10px;margin:10px 0 0;text-align:center;">每2小时推送 · GFS · by ZQY </p>'
+        "</div></div></body></html>"
+    )
     related.attach(MIMEText(html, "html", "utf-8"))
 
     for label, cfp, ckb, orig_kb in cards:
         with open(cfp, "rb") as f:
             img_part = MIMEImage(f.read(), _subtype="png")
             img_part.add_header("Content-ID", f"<{label.lower()}_card>")
-            img_part.add_header("Content-Disposition", "inline", filename=f"{label.lower()}_card.png")
+            img_part.add_header(
+                "Content-Disposition", "inline", filename=f"{label.lower()}_card.png"
+            )
             related.attach(img_part)
     msg.attach(related)
 
@@ -176,7 +191,9 @@ def main():
             att = MIMEBase("application", "octet-stream")
             att.set_payload(f.read())
             encoders.encode_base64(att)
-            att.add_header("Content-Disposition", "attachment", filename=os.path.basename(fp))
+            att.add_header(
+                "Content-Disposition", "attachment", filename=os.path.basename(fp)
+            )
             msg.attach(att)
 
     print(f"[{ts}] 发送中 …", flush=True)
