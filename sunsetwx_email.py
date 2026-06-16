@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-SunsetWx - GFS f2(3h) + f4(9h)
+SunsetWx - GFS f2(3h)
 """
 
 import smtplib
@@ -23,10 +23,8 @@ TO = os.environ["SMTP_TO"]
 WIDTH = 700
 
 URLS = [
-    ("Sunset_3h",  "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
-    ("Sunset_9h",  "https://www.sunsetwx.com/sunset/gfssunset_world_f4.png"),
-    ("Sunrise_3h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
-    ("Sunrise_9h", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f4.png"),
+    ("Sunset",  "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
+    ("Sunrise", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
 ]
 
 NL = chr(10)
@@ -79,12 +77,8 @@ def make_card(orig_fp, label, ts):
 
 def card_html(label, cid, orig_kb, card_kb):
     is_sunset = "Sunset" in label
-    hours = "3h" if "_3h" in label else "9h"
     emoji = "🌅" if is_sunset else "🌄"
-    if is_sunset:
-        title = "Sunset Forecast " + hours
-    else:
-        title = "Sunrise Forecast " + hours
+    title = "Sunset Forecast" if is_sunset else "Sunrise Forecast"
     lines = [
         '<div style="width:100%;box-sizing:border-box;background:#fff;',
         'border-radius:0;padding:10px 14px;margin:0;',
