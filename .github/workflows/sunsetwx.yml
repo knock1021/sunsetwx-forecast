@@ -6,17 +6,9 @@ env:
 
 on:
   schedule:
-    - cron: "37 1 * * *"
-    - cron: "39 3 * * *"
-    - cron: "32 5 * * *"
-    - cron: "35 7 * * *"
-    - cron: "36 9 * * *"
-    - cron: "38 11 * * *"
-    - cron: "33 13 * * *"
-    - cron: "37 15 * * *"
-    - cron: "38 17 * * *"
-    - cron: "31 19 * * *"
-    - cron: "37 21 * * *"
+    - cron: "11 5 * * *"
+    - cron: "13 11 * * *"
+    - cron: "23 17 * * *"
     - cron: "38 23 * * *"
   workflow_dispatch:
 
