@@ -1,15 +1,15 @@
 name: SunsetWx 霞光预报推送
-# 北京时间 00:00~22:00 每 2h，cron 提前 30min 补偿延迟
+
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 on:
   schedule:
-    - cron: "11 5 * * *"
-    - cron: "13 11 * * *"
-    - cron: "23 17 * * *"
-    - cron: "38 23 * * *"
+    - cron: "11 21 * * *"
+    - cron: "13 03 * * *"
+    - cron: "13 9 * * *"
+    - cron: "38 15 * * *"
   workflow_dispatch:
 
 jobs:
