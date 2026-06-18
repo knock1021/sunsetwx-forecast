@@ -6,7 +6,7 @@ env:
 
 on:
   schedule:
-    - cron: "21 20 * * *"
+    - cron: "21 18 * * *"
     - cron: "22 00 * * *"
     - cron: "23 06 * * *"
     - cron: "24 12 * * *"
