@@ -155,18 +155,20 @@ def main():
         ch += card_html(label, cid, orig_kb, ckb)
 
     time_str = now.strftime("%m/%d %H:%M")
+    header_bg = ("background:#e74c3c;"
+                 "background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);")
+    time_line = "<p>" + time_str + " UTC+8</p>"
     html = "".join([
         '<!DOCTYPE html><html><head>',
         '<meta name="viewport" content="width=device-width,initial-scale=1"></head>',
         '<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:0;margin:0;">',
         '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
         'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
-        '<div style="background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);color:#fff;padding:14px 16px;">',
+        '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
         '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
-        '<p style="margin:3px 0 0;opacity:.85;font-size:11px;">03Z->11:00 09Z->17:00</p>',
-        '<p style="margin:2px 0 0;opacity:.85;font-size:11px;">15Z->23:00 21Z->05:00</p>',
-        time_line = "<p>" + time_str + " UTC+8</p>",
-        #time_str, " UTC+8</p></div>",
+        '<p style="margin:3px 0 0;color:rgba(255,255,255,.85);font-size:11px;">03Z->11:00 09Z->17:00</p>',
+        '<p style="margin:2px 0 0;color:rgba(255,255,255,.85);font-size:11px;">15Z->23:00 21Z->05:00</p>',
+        time_line, "</div>",
         '<div style="padding:0;">', ch,
         '<div style="width:100%;box-sizing:border-box;background:#f8f9fa;padding:10px 14px;border-bottom:1px solid #eee;">',
         '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>',
