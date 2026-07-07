@@ -165,7 +165,7 @@ def main():
         '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
         '<p style="margin:3px 0 0;opacity:.85;font-size:11px;">03Z->11:00 09Z->17:00</p>',
         '<p style="margin:2px 0 0;opacity:.85;font-size:11px;">15Z->23:00 21Z->05:00</p>',
-        '<p>" + time_str + " UTC+8</p>，
+        time_line = "<p>" + time_str + " UTC+8</p>",
         #time_str, " UTC+8</p></div>",
         '<div style="padding:0;">', ch,
         '<div style="width:100%;box-sizing:border-box;background:#f8f9fa;padding:10px 14px;border-bottom:1px solid #eee;">',
