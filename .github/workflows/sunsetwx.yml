@@ -15,7 +15,7 @@ on:
 jobs:
   sunsetwx:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: 检出仓库
@@ -26,8 +26,17 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: 缓存 Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('requirements.txt') }}
+
       - name: 安装依赖
-        run: pip install Pillow
+        run: pip install -r requirements.txt
+
+      - name: 安装 Chromium
+        run: python -m playwright install --with-deps chromium
 
       - name: 执行霞光预报推送
         env:

@@ -1,210 +1,246 @@
 #!/usr/bin/env python3
 """
-SunsetWx - GFS f2(3h)
+SunsetWx - 桂林原版网页截图推送
+每 6 小时在 GitHub Actions 中渲染原版网页（桂林坐标、24 小时制、中国大陆放大居中），
+截图后通过 SMTP 发送邮件。
 """
 
-import smtplib
-import subprocess
-import os
 import datetime
-from zoneinfo import ZoneInfo
-BEIJING = ZoneInfo("Asia/Shanghai")
+import json
+import os
+import smtplib
+from email import encoders
+from email.mime.base import MIMEBase
+from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from email.mime.image import MIMEImage
-from email.mime.base import MIMEBase
-from email import encoders
+from zoneinfo import ZoneInfo
 
-SMTP_HOST = os.environ["SMTP_HOST"]
+from playwright.sync_api import sync_playwright
+
+BEIJING = ZoneInfo("Asia/Shanghai")
+
+# 桂林坐标（网站内置城市表没有桂林，自定义坐标时左栏显示 Times for your location）
+LOCATION = {"lat": 25.3, "lon": 110.3, "zone": "Asia/Shanghai"}
+VIEWPORT = {"width": 1440, "height": 1800}
+
+# 以下百分比坐标基于 VIEWPORT 与当前网页布局标定；网站改版后可能需要重新标定
+WORLD_CHINA = (0.520, 0.345)   # 世界视图下单击中国中部，触发放大并定位
+MID_CHINA = (0.446, 0.525)     # 放大后单击中国中部，平移微调
+FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终居中
+
+SITE = "https://sunsetwx.com/"
+SETUP_SCRIPT = (
+    "localStorage.setItem('clock', '24');"
+    f"localStorage.setItem('location', {json.dumps(json.dumps(LOCATION))});"
+)
+
+SMTP_HOST = os.environ.get("SMTP_HOST")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
-SENDER = os.environ["SMTP_SENDER"]
-PASS = os.environ["SMTP_PASS"]
-TO = os.environ["SMTP_TO"]
-WIDTH = 700
-
-URLS = [
-    ("Sunset",  "https://www.sunsetwx.com/sunset/gfssunset_world_f2.png"),
-    ("Sunrise", "https://www.sunsetwx.com/sunrise/gfssunrise_world_f2.png"),
-]
-
-NL = chr(10)
+SENDER = os.environ.get("SMTP_SENDER")
+PASS = os.environ.get("SMTP_PASS")
+TO = os.environ.get("SMTP_TO")
+MAIL_READY = bool(SMTP_HOST and SENDER and PASS and TO)
 
 
-def check_url(url, timeout=30):
-    import time
-    start = time.time()
-    try:
-        r = subprocess.run(
-            ["curl", "-sI", "-o", "/dev/null", "-w", "%{http_code}",
-             "--connect-timeout", str(timeout), "--max-time", str(timeout), url],
-            capture_output=True, text=True, timeout=timeout + 5,
-        )
-        elapsed = int((time.time() - start) * 1000)
-        code = r.stdout.strip()
-        if code == "200":
-            return "OK", elapsed, None
-        elif code:
-            return "HTTP_" + code, elapsed, "HTTP " + code
-        else:
-            return "FAIL", elapsed, "No response"
-    except Exception as e:
-        return "ERROR", 0, str(e)
-
-
-def download(label, url, ts):
-    fp = "/tmp/" + label.lower() + "_" + ts + ".png"
-    for _ in range(3):
-        r = subprocess.run(
-            ["curl", "-sL", "-o", fp,
-             "--connect-timeout", "30", "--max-time", "300", "--retry", "2", url],
-            timeout=310,
-        )
-        if r.returncode == 0 and os.path.exists(fp) and os.path.getsize(fp) > 100000:
-            return fp, os.path.getsize(fp) // 1024
-    return None, 0
-
-
-def make_card(orig_fp, label, ts):
-    from PIL import Image
-    img = Image.open(orig_fp)
-    w, h = img.size
-    nh = int(h * WIDTH / w)
-    resized = img.resize((WIDTH, nh), Image.LANCZOS)
-    fp = "/tmp/" + label.lower() + "_card_" + ts + ".png"
-    resized.save(fp, "PNG")
-    return fp, os.path.getsize(fp) // 1024
-
-
-def card_html(label, cid, orig_kb, card_kb):
-    is_sunset = "Sunset" in label
-    emoji = "🌅" if is_sunset else "🌄"
-    title = "Sunset Forecast" if is_sunset else "Sunrise Forecast"
-    lines = [
-        '<div style="width:100%;box-sizing:border-box;background:#fff;',
-        'border-radius:0;padding:10px 14px;margin:0;',
-        'border-bottom:1px solid #eee;">',
-        '<div style="font-weight:700;font-size:14px;margin-bottom:6px;">',
-        emoji, " ", title, "</div>",
-        '<img src="cid:', cid,
-        '" style="width:100%;height:auto;border-radius:6px;display:block;">',
-        "</div>",
-    ]
-    return "".join(lines)
-
-
-def status_row(item):
-    return (
-        '<div style="font-size:10px;color:#888;line-height:1.6;">'
-        + item
-        + "</div>"
+def wait_map_loaded(page, section):
+    page.wait_for_function(
+        """(sec) => {
+            const img = document.getElementById(sec + '-image');
+            return img && !img.hidden && img.complete && img.naturalWidth > 0;
+        }""",
+        arg=section,
+        timeout=60000,
     )
+
+
+def focus_and_zoom(pg, section):
+    """进入网站自带交互视图，放大并把中国大陆居中，保持原版网页界面。"""
+    pg.locator(f"#{section} .more").click()
+    pg.wait_for_selector(f"#{section} .explore:not([hidden])", timeout=30000)
+    pg.wait_for_timeout(3500)
+    exp = pg.locator(f"#{section} .explore")
+    exp.focus()
+    # 先缩回世界视图，避免自定义地点带来的初始中心偏移
+    for _ in range(8):
+        pg.keyboard.press("-")
+        pg.wait_for_timeout(300)
+    pg.wait_for_timeout(1000)
+
+    box = exp.bounding_box()
+    if not box:
+        raise RuntimeError(f"{section}: 无法获取地图区域")
+
+    def click_at(rx, ry, wait=1000):
+        x = box["x"] + box["width"] * rx
+        y = box["y"] + box["height"] * ry
+        pg.mouse.move(x, y)
+        pg.mouse.click(x, y)
+        pg.wait_for_timeout(wait)
+
+    click_at(*WORLD_CHINA)
+    cx = box["x"] + box["width"] / 2
+    cy = box["y"] + box["height"] / 2
+    pg.mouse.move(cx, cy)
+    for _ in range(7):
+        pg.mouse.wheel(0, -300)
+        pg.wait_for_timeout(300)
+    pg.wait_for_timeout(1400)
+    click_at(*MID_CHINA, wait=1400)
+    exp.focus()
+    pg.keyboard.press("+")
+    pg.wait_for_timeout(1400)
+    click_at(*FINAL_CHINA, wait=1400)
+
+
+def capture(now):
+    """渲染原版网页并返回截图路径与页面上的时间信息。"""
+    ts = now.strftime("%Y%m%d_%H%M")
+    fp = f"/tmp/sunsetwx_guilin_{ts}.png"
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"]
+        )
+        ctx = browser.new_context(
+            timezone_id="Asia/Shanghai",
+            locale="en-US",
+            viewport=VIEWPORT,
+            device_scale_factor=1,
+        )
+        ctx.add_init_script(SETUP_SCRIPT)
+        page = ctx.new_page()
+        page.goto(SITE, wait_until="domcontentloaded", timeout=60000)
+        wait_map_loaded(page, "sunset")
+        wait_map_loaded(page, "sunrise")
+
+        info = {
+            "basis": page.locator("#basis").inner_text().strip(),
+            "sunset_time": page.locator("#sunset-time").inner_text().strip(),
+            "sunset_date": page.locator("#sunset-date").inner_text().strip(),
+            "sunrise_time": page.locator("#sunrise-time").inner_text().strip(),
+            "sunrise_date": page.locator("#sunrise-date").inner_text().strip(),
+            "sunset_caption": " ".join(
+                page.locator("#sunset-caption").inner_text().split()
+            ),
+            "sunrise_caption": " ".join(
+                page.locator("#sunrise-caption").inner_text().split()
+            ),
+        }
+
+        focus_and_zoom(page, "sunset")
+        focus_and_zoom(page, "sunrise")
+
+        # 只截到「What the maps show」之前，不含说明区与页脚
+        works = page.locator("section.works").bounding_box()
+        if not works:
+            raise RuntimeError("找不到 section.works，网页结构可能已变化")
+        cut = int(works["y"] - 16)
+        page.screenshot(
+            path=fp,
+            full_page=True,
+            clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": cut},
+        )
+        browser.close()
+    return fp, info
+
+
+def send_mail(now, fp=None, info=None, error=None):
+    msg = MIMEMultipart("mixed")
+    time_str = now.strftime("%m/%d %H:%M")
+    if error:
+        msg["Subject"] = "⚠️ 霞光图截图失败 — " + time_str
+    else:
+        msg["Subject"] = "🌅SunsetWx 霞光预报Git — " + time_str
+    msg["From"] = SENDER
+    msg["To"] = TO
+
+    if error:
+        body = (
+            "<h2>⚠️ 截图失败</h2>"
+            "<p>" + str(now) + "</p>"
+            "<pre>" + str(error) + "</pre>"
+        )
+        msg.attach(MIMEText(body, "html", "utf-8"))
+    else:
+        related = MIMEMultipart("related")
+        header_bg = (
+            "background:#e74c3c;"
+            "background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);"
+        )
+        summary = (
+            "<div style='padding:10px 14px;font-size:12px;color:#444;"
+            "line-height:1.7;background:#f8f9fa;border-bottom:1px solid #eee;'>"
+            "<div style='font-weight:600;margin-bottom:4px;'>桂林 · 24 小时制（北京时间）</div>"
+            + "<div>日落：" + info["sunset_time"] + "（" + info["sunset_date"] + "）</div>"
+            + "<div>日出：" + info["sunrise_time"] + "（" + info["sunrise_date"] + "）</div>"
+            + "<div>晚霞帧：" + info["sunset_caption"] + "</div>"
+            + "<div>朝霞帧：" + info["sunrise_caption"] + "</div>"
+            + "</div>"
+        )
+        html = "".join([
+            '<!DOCTYPE html><html><head>',
+            '<meta name="viewport" content="width=device-width,initial-scale=1"></head>',
+            '<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:0;margin:0;">',
+            '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
+            'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
+            '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
+            '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
+            '<p style="margin:3px 0 0;color:rgba(255,255,255,.85);font-size:11px;">桂林 · 中国大陆放大 · 原版网页</p>',
+            '<p style="margin:2px 0 0;color:rgba(255,255,255,.85);font-size:11px;">',
+            time_str, " UTC+8</p></div>",
+            summary,
+            '<div style="padding:0;">',
+            '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
+            '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送 · 完整原图见附件 · by ZQY </p>',
+            "</div></div></body></html>",
+        ])
+        related.attach(MIMEText(html, "html", "utf-8"))
+        with open(fp, "rb") as f:
+            img_part = MIMEImage(f.read(), _subtype="png")
+            img_part.add_header("Content-ID", "<page_card>")
+            img_part.add_header(
+                "Content-Disposition", "inline", filename="sunsetwx_guilin.png"
+            )
+            related.attach(img_part)
+        msg.attach(related)
+
+        with open(fp, "rb") as f:
+            att = MIMEBase("application", "octet-stream")
+            att.set_payload(f.read())
+            encoders.encode_base64(att)
+            att.add_header(
+                "Content-Disposition", "attachment", filename=os.path.basename(fp)
+            )
+            msg.attach(att)
+
+    with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=120) as s:
+        s.login(SENDER, PASS)
+        s.send_message(msg)
 
 
 def main():
     now = datetime.datetime.now(BEIJING)
     ts = now.strftime("%Y%m%d_%H%M")
     print("[" + ts + "] SunsetWx start ...", flush=True)
-
-    url_status = []
-    for label, url in URLS:
-        status, latency, error = check_url(url)
-        emoji = "✅" if status == "OK" else "❌"
-        item = emoji + " " + label + ": " + status + " (" + str(latency) + "ms)"
-        url_status.append(item)
-        print("  URL " + label + ": " + status + " (" + str(latency) + "ms)", flush=True)
-
-    url_rows = "".join(status_row(s) for s in url_status)
-    url_pre = NL.join(url_status)
-
-    downloaded = []
-    for label, url in URLS:
-        fp, kb = download(label, url, ts)
-        if fp:
-            downloaded.append((label, fp, kb))
-
-    if not downloaded:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = "⚠️ 霞光图下载失败 — " + now.strftime("%m/%d %H:%M")
-        msg["From"] = SENDER
-        msg["To"] = TO
-        body = (
-            "<h2>⚠️ 下载失败</h2>"
-            + "<p>" + str(now) + "</p>"
-            + "<pre>" + url_pre + "</pre>"
-        )
-        msg.attach(MIMEText(body, "html", "utf-8"))
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=60) as s:
-            s.login(SENDER, PASS)
-            s.send_message(msg)
+    try:
+        fp, info = capture(now)
+        print("[" + ts + "] screenshot -> " + fp, flush=True)
+        for k, v in info.items():
+            print("  " + k + ": " + v, flush=True)
+        if MAIL_READY:
+            print("[" + ts + "] sending ...", flush=True)
+            send_mail(now, fp=fp, info=info)
+            print("[" + ts + "] done -> " + TO, flush=True)
+        else:
+            print("[" + ts + "] SMTP secrets 未配置，跳过发送（仅本地截图）", flush=True)
+    except Exception as e:
+        print("[" + ts + "] ERROR: " + repr(e), flush=True)
+        if MAIL_READY:
+            try:
+                send_mail(now, error=repr(e))
+            except Exception as mail_err:
+                print("[" + ts + "] 告警邮件发送失败: " + repr(mail_err), flush=True)
         raise SystemExit(1)
-
-    cards = []
-    for label, fp, orig_kb in downloaded:
-        cfp, ckb = make_card(fp, label, ts)
-        cards.append((label, cfp, ckb, orig_kb))
-
-    msg = MIMEMultipart("mixed")
-    msg["Subject"] = "🌅SunsetWx 霞光预报Git — " + now.strftime("%m/%d %H:%M")
-    msg["From"] = SENDER
-    msg["To"] = TO
-
-    related = MIMEMultipart("related")
-    ch = ""
-    for label, cfp, ckb, orig_kb in cards:
-        cid = label.lower() + "_card"
-        ch += card_html(label, cid, orig_kb, ckb)
-
-    time_str = now.strftime("%m/%d %H:%M")
-    header_bg = ("background:#e74c3c;"
-                 "background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);")
-    time_line = "<p>" + time_str + " UTC+8</p>"
-    html = "".join([
-        '<!DOCTYPE html><html><head>',
-        '<meta name="viewport" content="width=device-width,initial-scale=1"></head>',
-        '<body style="font-family:-apple-system,sans-serif;background:#f5f0eb;padding:0;margin:0;">',
-        '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
-        'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
-        '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
-        '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
-        '<p style="margin:3px 0 0;color:rgba(255,255,255,.85);font-size:11px;">03Z->11:00 09Z->17:00</p>',
-        '<p style="margin:2px 0 0;color:rgba(255,255,255,.85);font-size:11px;">15Z->23:00 21Z->05:00</p>',
-        time_line, "</div>",
-        '<div style="padding:0;">', ch,
-        '<div style="width:100%;box-sizing:border-box;background:#f8f9fa;padding:10px 14px;border-bottom:1px solid #eee;">',
-        '<div style="font-size:11px;color:#666;font-weight:600;margin-bottom:4px;">📡 URL 监测状态</div>',
-        url_rows, "</div>",
-        '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送 · GFS · by ZQY </p>',
-        "</div></div></body></html>",
-    ])
-    related.attach(MIMEText(html, "html", "utf-8"))
-
-    for label, cfp, ckb, orig_kb in cards:
-        with open(cfp, "rb") as f:
-            img_part = MIMEImage(f.read(), _subtype="png")
-            img_part.add_header("Content-ID", "<" + label.lower() + "_card>")
-            img_part.add_header(
-                "Content-Disposition", "inline",
-                filename=label.lower() + "_card.png",
-            )
-            related.attach(img_part)
-    msg.attach(related)
-
-    for label, fp, kb in downloaded:
-        with open(fp, "rb") as f:
-            att = MIMEBase("application", "octet-stream")
-            att.set_payload(f.read())
-            encoders.encode_base64(att)
-            att.add_header(
-                "Content-Disposition", "attachment",
-                filename=os.path.basename(fp),
-            )
-            msg.attach(att)
-
-    print("[" + ts + "] sending ...", flush=True)
-    with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=120) as s:
-        s.login(SENDER, PASS)
-        s.send_message(msg)
-    print("[" + ts + "] done -> " + TO, flush=True)
 
 
 if __name__ == "__main__":
