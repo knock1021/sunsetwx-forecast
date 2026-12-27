@@ -41,6 +41,23 @@ SENDER = os.environ.get("SMTP_SENDER")
 PASS = os.environ.get("SMTP_PASS")
 TO = os.environ.get("SMTP_TO")
 MAIL_READY = bool(SMTP_HOST and SENDER and PASS and TO)
+# 可选：Alpenglow 受 Cloudflare Managed Challenge 保护，Actions 出口 IP 需配置能访问该页的代理
+ALPENGLOW_PROXY = os.environ.get("ALPENGLOW_PROXY")
+
+
+def proxy_config(raw):
+    if not raw:
+        return None
+    if "://" in raw:
+        raw = raw.split("://", 1)[1]
+    cfg = {"server": raw}
+    if "@" in raw:
+        auth, host = raw.rsplit("@", 1)
+        cfg["server"] = host
+        user, _, password = auth.partition(":")
+        cfg["username"] = user
+        cfg["password"] = password
+    return cfg
 
 
 def wait_map_loaded(page, section):
@@ -204,7 +221,18 @@ def capture(now):
             full_page=True,
             clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": cut},
         )
-        info["alpenglow_score"] = fetch_alpenglow_score(browser)
+        proxy = proxy_config(ALPENGLOW_PROXY)
+        if proxy:
+            with sync_playwright() as ap:
+                ab = ap.chromium.launch(
+                    headless=True,
+                    args=["--no-sandbox", "--disable-dev-shm-usage"],
+                    proxy=proxy,
+                )
+                info["alpenglow_score"] = fetch_alpenglow_score(ab)
+                ab.close()
+        else:
+            info["alpenglow_score"] = fetch_alpenglow_score(browser)
         browser.close()
     return fp, info
 
