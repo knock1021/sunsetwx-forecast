@@ -146,8 +146,9 @@ def fetch_alpenglow_score(browser, log=print):
             body = pg.locator("body").inner_text()
             score = parse_alpenglow_score(body)
             if score:
-                log("  alpenglow score: " + score)
-                return score
+                formatted = "sunset-" + score
+                log("  alpenglow score: " + formatted)
+                return formatted
             pg.wait_for_timeout(4000)
         log("  alpenglow unavailable (title=" + pg.title() + ")")
     except Exception as e:
