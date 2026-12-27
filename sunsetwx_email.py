@@ -273,6 +273,7 @@ def clean_text(s):
 def send_mail(now, fp=None, info=None, error=None):
     msg = MIMEMultipart("mixed")
     time_str = now.strftime("%m/%d %H:%M")
+    date_line = now.strftime("%Y/%m/%d %H:%M")
     if error:
         msg["Subject"] = "⚠️ 霞光图截图失败 — " + time_str
     else:
@@ -316,10 +317,9 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
             '<div style="margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;">桂林 Forecast data from Alpenglow</div>',
             '<div style="margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;">' + score_line + '</div>',
-            '<p style="margin:3px 0 0;color:rgba(255,255,255,.85);font-size:11px;">',
-            time_str, " UTC+8</p>",
-            '<div style="margin-top:8px;font-size:12px;line-height:1.6;font-weight:600;">桂林 Forecast data from SunsetWx</div>',
-            '<div style="font-size:12px;line-height:1.6;"><strong>' + run_line + '</strong></div>',
+            '<div style="margin:3px 0 0;font-size:15px;font-weight:700;line-height:1.4;">' + date_line + '</div>',
+            '<div style="margin-top:8px;font-size:12px;line-height:1.6;font-weight:600;color:#000;">桂林 Forecast data from SunsetWx</div>',
+            '<div style="font-size:12px;line-height:1.6;color:#000;"><strong>' + run_line + '</strong></div>',
             "</div>",
             '<div style="padding:0;">',
             '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
