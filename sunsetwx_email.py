@@ -144,6 +144,11 @@ def capture(now):
     return fp, info
 
 
+def clean_text(s):
+    """清洗邮件正文中的时区标注，截图与原版网页保持不动。"""
+    return " ".join(s.replace("Shanghai time", "").split()).replace(" ,", ",")
+
+
 def send_mail(now, fp=None, info=None, error=None):
     msg = MIMEMultipart("mixed")
     time_str = now.strftime("%m/%d %H:%M")
@@ -171,10 +176,10 @@ def send_mail(now, fp=None, info=None, error=None):
             "<div style='padding:10px 14px;font-size:12px;color:#444;"
             "line-height:1.7;background:#f8f9fa;border-bottom:1px solid #eee;'>"
             "<div style='font-weight:600;margin-bottom:4px;'>桂林 · 24 小时制（北京时间）</div>"
-            + "<div>日落：" + info["sunset_time"] + "（" + info["sunset_date"] + "）</div>"
-            + "<div>日出：" + info["sunrise_time"] + "（" + info["sunrise_date"] + "）</div>"
-            + "<div>晚霞帧：" + info["sunset_caption"] + "</div>"
-            + "<div>朝霞帧：" + info["sunrise_caption"] + "</div>"
+            + "<div>日落：" + clean_text(info["sunset_time"]) + "（" + clean_text(info["sunset_date"]) + "）</div>"
+            + "<div>日出：" + clean_text(info["sunrise_time"]) + "（" + clean_text(info["sunrise_date"]) + "）</div>"
+            + "<div>晚霞帧：" + clean_text(info["sunset_caption"]) + "</div>"
+            + "<div>朝霞帧：" + clean_text(info["sunrise_caption"]) + "</div>"
             + "</div>"
         )
         html = "".join([
@@ -185,7 +190,6 @@ def send_mail(now, fp=None, info=None, error=None):
             'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
             '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
             '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
-            '<p style="margin:3px 0 0;color:rgba(255,255,255,.85);font-size:11px;">桂林 · 中国大陆放大 · 原版网页</p>',
             '<p style="margin:2px 0 0;color:rgba(255,255,255,.85);font-size:11px;">',
             time_str, " UTC+8</p></div>",
             summary,
