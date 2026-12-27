@@ -8,6 +8,7 @@ SunsetWx - 桂林原版网页截图推送
 import datetime
 import json
 import os
+import re
 import smtplib
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
@@ -28,6 +29,7 @@ MID_CHINA = (0.446, 0.525)     # 放大后单击中国中部，平移微调
 FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终居中
 
 SITE = "https://sunsetwx.com/"
+ALPENGLOW_URL = "https://alpenglowapp.com/forecasts/sunset/guilin-16-cn"
 SETUP_SCRIPT = (
     "localStorage.setItem('clock', '24');"
     f"localStorage.setItem('location', {json.dumps(json.dumps(LOCATION))});"
@@ -91,6 +93,57 @@ def focus_and_zoom(pg, section):
     click_at(*FINAL_CHINA, wait=1400)
 
 
+def parse_alpenglow_score(text):
+    """从 Alpenglow 页面正文提取当日日落评分，例如 58%。"""
+    patterns = [
+        r"forecast\s+(?:Great|Good|Fair|Poor),\s*(\d{1,3})%\s*quality",
+        r"\b(\d{1,3})%\s*\n\s*(?:Great|Good|Fair|Poor)\s+Quality\b",
+        r"\b(\d{1,3})%\s*(?:Great|Good|Fair|Poor)\s+Quality\b",
+    ]
+    for pat in patterns:
+        m = re.search(pat, text, re.I)
+        if m:
+            value = int(m.group(1))
+            if 0 <= value <= 100:
+                return str(value) + "%"
+    return ""
+
+
+def fetch_alpenglow_score(browser, log=print):
+    """每次运行现场访问 Alpenglow 桂林日落页读取评分；失败返回空串，不影响主流程。"""
+    ctx = None
+    try:
+        ctx = browser.new_context(
+            timezone_id="Asia/Shanghai",
+            locale="en-US",
+            viewport={"width": 1280, "height": 900},
+            user_agent=(
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+        )
+        pg = ctx.new_page()
+        resp = pg.goto(ALPENGLOW_URL, wait_until="domcontentloaded", timeout=45000)
+        log("  alpenglow status: " + str(resp.status if resp else "none"))
+        for _ in range(6):
+            body = pg.locator("body").inner_text()
+            score = parse_alpenglow_score(body)
+            if score:
+                log("  alpenglow score: " + score)
+                return score
+            pg.wait_for_timeout(4000)
+        log("  alpenglow unavailable (title=" + pg.title() + ")")
+    except Exception as e:
+        log("  alpenglow ERROR: " + repr(e))
+    finally:
+        if ctx:
+            try:
+                ctx.close()
+            except Exception:
+                pass
+    return ""
+
+
 def capture(now):
     """渲染原版网页并返回截图路径与页面上的时间信息。"""
     ts = now.strftime("%Y%m%d_%H%M")
@@ -151,6 +204,7 @@ def capture(now):
             full_page=True,
             clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": cut},
         )
+        info["alpenglow_score"] = fetch_alpenglow_score(browser)
         browser.close()
     return fp, info
 
@@ -183,6 +237,11 @@ def send_mail(now, fp=None, info=None, error=None):
             "background:#e74c3c;"
             "background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);"
         )
+        score = clean_text(info.get("alpenglow_score") or "")
+        score_line = (
+            '<p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#fff;">'
+            + score + "</p>"
+        ) if score else ""
         summary = (
             "<div style='padding:10px 14px;font-size:12px;color:#444;"
             "line-height:1.7;background:#f8f9fa;border-bottom:1px solid #eee;'>"
@@ -199,6 +258,7 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
             'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
             '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
+            score_line,
             '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
             '<p style="margin:2px 0 0;color:rgba(255,255,255,.85);font-size:11px;">',
             time_str, " UTC+8</p></div>",
