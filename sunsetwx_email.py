@@ -205,7 +205,7 @@ def send_mail(now, fp=None, info=None, error=None):
             summary,
             '<div style="padding:0;">',
             '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
-            '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送 · by ZQY </p>',
+            '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送·GFS·by ZQY</p>',
             "</div></div></body></html>",
         ])
         related.attach(MIMEText(html, "html", "utf-8"))
