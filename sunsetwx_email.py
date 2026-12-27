@@ -110,6 +110,13 @@ def capture(now):
         page.goto(SITE, wait_until="domcontentloaded", timeout=60000)
         wait_map_loaded(page, "sunset")
         wait_map_loaded(page, "sunrise")
+        try:
+            page.wait_for_function(
+                "() => document.getElementById('sunset-run')?.textContent.includes('Forecast data from')",
+                timeout=15000,
+            )
+        except Exception:
+            pass
 
         info = {
             "basis": page.locator("#basis").inner_text().strip(),
@@ -122,6 +129,12 @@ def capture(now):
             ),
             "sunrise_caption": " ".join(
                 page.locator("#sunrise-caption").inner_text().split()
+            ),
+            "sunset_run": " ".join(
+                page.locator("#sunset-run").inner_text().split()
+            ),
+            "sunrise_run": " ".join(
+                page.locator("#sunrise-run").inner_text().split()
             ),
         }
 
@@ -173,7 +186,8 @@ def send_mail(now, fp=None, info=None, error=None):
         summary = (
             "<div style='padding:10px 14px;font-size:12px;color:#444;"
             "line-height:1.7;background:#f8f9fa;border-bottom:1px solid #eee;'>"
-            "<div style='font-weight:600;margin-bottom:4px;'>桂林 · 24 小时制（北京时间）</div>"
+            "<div style='font-weight:600;margin-bottom:4px;'>桂林 · 24 小时制</div>"
+            + "<div>" + clean_text(info.get("sunset_run") or info.get("sunrise_run") or "") + "</div>"
             + "<div>日落：" + clean_text(info["sunset_time"]) + "（" + clean_text(info["sunset_date"]) + "）</div>"
             + "<div>日出：" + clean_text(info["sunrise_time"]) + "（" + clean_text(info["sunrise_date"]) + "）</div>"
             + "<div>晚霞帧：" + clean_text(info["sunset_caption"]) + "</div>"
