@@ -30,9 +30,10 @@ FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终�
 
 SITE = "https://sunsetwx.com/"
 ALPENGLOW_URL = "https://alpenglowapp.com/forecasts/sunset/guilin-16-cn"
-SCORE_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "alpenglow_score.txt"
-)
+ALPENGLOW_SUNRISE_URL = "https://alpenglowapp.com/forecasts/sunrise/guilin-16-cn"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+SCORE_FILE = os.path.join(BASE_DIR, "alpenglow_score.txt")
+SUNRISE_SCORE_FILE = os.path.join(BASE_DIR, "alpenglow_sunrise_score.txt")
 SETUP_SCRIPT = (
     "localStorage.setItem('clock', '24');"
     f"localStorage.setItem('location', {json.dumps(json.dumps(LOCATION))});"
@@ -129,13 +130,13 @@ def parse_alpenglow_score(text):
     return ""
 
 
-def load_fallback_score(log=print):
+def load_fallback_score(path, log=print):
     """Actions 出口被 Cloudflare 拦截时，读取仓库中由现场采集写入的评分文件。"""
     try:
-        with open(SCORE_FILE, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             val = f.read().strip()
         if re.fullmatch(r"\d{1,3}%", val):
-            log("  alpenglow fallback: " + val + " (" + os.path.basename(SCORE_FILE) + ")")
+            log("  alpenglow fallback: " + val + " (" + os.path.basename(path) + ")")
             return val
         log("  alpenglow fallback invalid: " + val[:40])
     except Exception as e:
@@ -143,8 +144,8 @@ def load_fallback_score(log=print):
     return ""
 
 
-def fetch_alpenglow_score(browser, log=print):
-    """每次运行现场访问 Alpenglow 桂林日落页读取评分；失败返回空串，不影响主流程。"""
+def fetch_alpenglow_score(browser, url, fallback_path, log=print):
+    """每次运行现场访问 Alpenglow 桂林日落/日出页读取评分；失败回退到评分文件。"""
     ctx = None
     try:
         ctx = browser.new_context(
@@ -157,13 +158,13 @@ def fetch_alpenglow_score(browser, log=print):
             ),
         )
         pg = ctx.new_page()
-        resp = pg.goto(ALPENGLOW_URL, wait_until="domcontentloaded", timeout=45000)
-        log("  alpenglow status: " + str(resp.status if resp else "none"))
+        resp = pg.goto(url, wait_until="domcontentloaded", timeout=45000)
+        log("  alpenglow status: " + str(resp.status if resp else "none") + " (" + url + ")")
         for _ in range(6):
             body = pg.locator("body").inner_text()
             score = parse_alpenglow_score(body)
             if score:
-                log("  alpenglow score: " + score)
+                log("  alpenglow score: " + score + " (" + url + ")")
                 return score
             pg.wait_for_timeout(4000)
         log("  alpenglow unavailable (title=" + pg.title() + ")")
@@ -175,7 +176,7 @@ def fetch_alpenglow_score(browser, log=print):
                 ctx.close()
             except Exception:
                 pass
-    return load_fallback_score(log)
+    return load_fallback_score(fallback_path, log)
 
 
 def capture(now):
@@ -246,10 +247,20 @@ def capture(now):
                     args=["--no-sandbox", "--disable-dev-shm-usage"],
                     proxy=proxy,
                 )
-                info["alpenglow_score"] = fetch_alpenglow_score(ab)
+                info["alpenglow_score"] = fetch_alpenglow_score(
+                    ab, ALPENGLOW_URL, SCORE_FILE
+                )
+                info["alpenglow_sunrise_score"] = fetch_alpenglow_score(
+                    ab, ALPENGLOW_SUNRISE_URL, SUNRISE_SCORE_FILE
+                )
                 ab.close()
         else:
-            info["alpenglow_score"] = fetch_alpenglow_score(browser)
+            info["alpenglow_score"] = fetch_alpenglow_score(
+                browser, ALPENGLOW_URL, SCORE_FILE
+            )
+            info["alpenglow_sunrise_score"] = fetch_alpenglow_score(
+                browser, ALPENGLOW_SUNRISE_URL, SUNRISE_SCORE_FILE
+            )
         browser.close()
     return fp, info
 
@@ -265,7 +276,15 @@ def send_mail(now, fp=None, info=None, error=None):
     if error:
         msg["Subject"] = "⚠️ 霞光图截图失败 — " + time_str
     else:
-        msg["Subject"] = "🌅SunsetWx 霞光预报Git — " + time_str
+        s_score = clean_text(info.get("alpenglow_score") or "")
+        r_score = clean_text(info.get("alpenglow_sunrise_score") or "")
+        parts = []
+        if s_score:
+            parts.append(s_score + " Sunset")
+        if r_score:
+            parts.append(r_score + " Sunrise")
+        prefix = (" ".join(parts) + " ") if parts else ""
+        msg["Subject"] = prefix + "霞光预测Git — " + time_str
     msg["From"] = SENDER
     msg["To"] = TO
 
