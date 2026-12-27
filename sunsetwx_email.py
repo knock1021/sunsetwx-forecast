@@ -284,7 +284,7 @@ def send_mail(now, fp=None, info=None, error=None):
         if r_score:
             parts.append(r_score + " Sunrise")
         prefix = (" ".join(parts) + " ") if parts else ""
-        msg["Subject"] = prefix + "霞光预测Git — " + time_str
+        msg["Subject"] = "🌅" + prefix + "霞光预测Git — " + time_str
     msg["From"] = SENDER
     msg["To"] = TO
 
