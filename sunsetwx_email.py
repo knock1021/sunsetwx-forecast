@@ -303,8 +303,9 @@ def send_mail(now, fp=None, info=None, error=None):
         )
         s_score = clean_text(info.get("alpenglow_score") or "")
         r_score = clean_text(info.get("alpenglow_sunrise_score") or "")
-        sunset_line = (s_score + " " if s_score else "") + "Sunset forecast Alpenglow"
-        sunrise_line = (r_score + " " if r_score else "") + "Sunrise forecast Alpenglow"
+        s_txt = (s_score + " " if s_score else "") + "Sunset"
+        r_txt = (r_score + " " if r_score else "") + "Sunrise"
+        score_line = s_txt + "&nbsp;&nbsp;" + r_txt
         summary = (
             "<div style='padding:10px 14px;font-size:12px;color:#444;"
             "line-height:1.7;background:#f8f9fa;border-bottom:1px solid #eee;'>"
@@ -321,8 +322,8 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
             'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
             '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
-            '<div style="margin:0;font-size:17px;font-weight:700;line-height:1.35;">' + sunset_line + '</div>',
-            '<div style="margin:0;font-size:17px;font-weight:700;line-height:1.35;">' + sunrise_line + '</div>',
+            '<div style="margin:0;font-size:17px;font-weight:700;line-height:1.35;">桂林 Alpenglow forecast data</div>',
+            '<div style="margin:0;font-size:17px;font-weight:700;line-height:1.35;">' + score_line + '</div>',
             '<p style="margin:3px 0 0;color:rgba(255,255,255,.85);font-size:11px;">',
             time_str, " UTC+8</p></div>",
             summary,
