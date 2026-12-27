@@ -134,7 +134,7 @@ def load_fallback_score(log=print):
     try:
         with open(SCORE_FILE, encoding="utf-8") as f:
             val = f.read().strip()
-        if re.fullmatch(r"sunset-\d{1,3}%", val):
+        if re.fullmatch(r"\d{1,3}%", val):
             log("  alpenglow fallback: " + val + " (" + os.path.basename(SCORE_FILE) + ")")
             return val
         log("  alpenglow fallback invalid: " + val[:40])
@@ -163,9 +163,8 @@ def fetch_alpenglow_score(browser, log=print):
             body = pg.locator("body").inner_text()
             score = parse_alpenglow_score(body)
             if score:
-                formatted = "sunset-" + score
-                log("  alpenglow score: " + formatted)
-                return formatted
+                log("  alpenglow score: " + score)
+                return score
             pg.wait_for_timeout(4000)
         log("  alpenglow unavailable (title=" + pg.title() + ")")
     except Exception as e:
@@ -284,10 +283,7 @@ def send_mail(now, fp=None, info=None, error=None):
             "background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);"
         )
         score = clean_text(info.get("alpenglow_score") or "")
-        score_line = (
-            '<p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#fff;">'
-            + score + "</p>"
-        ) if score else ""
+        title = (score + " " if score else "") + "SunsetWx forecast"
         summary = (
             "<div style='padding:10px 14px;font-size:12px;color:#444;"
             "line-height:1.7;background:#f8f9fa;border-bottom:1px solid #eee;'>"
@@ -304,8 +300,7 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
             'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
             '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
-            score_line,
-            '<h2 style="margin:0;font-size:17px;">SunsetWx forecast</h2>',
+            '<h2 style="margin:0;font-size:17px;">' + title + '</h2>',
             '<p style="margin:2px 0 0;color:rgba(255,255,255,.85);font-size:11px;">',
             time_str, " UTC+8</p></div>",
             summary,
