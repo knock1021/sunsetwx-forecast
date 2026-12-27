@@ -9,8 +9,6 @@ import datetime
 import json
 import os
 import smtplib
-from email import encoders
-from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -195,7 +193,7 @@ def send_mail(now, fp=None, info=None, error=None):
             summary,
             '<div style="padding:0;">',
             '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
-            '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送 · 完整原图见附件 · by ZQY </p>',
+            '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送 · by ZQY </p>',
             "</div></div></body></html>",
         ])
         related.attach(MIMEText(html, "html", "utf-8"))
@@ -207,15 +205,6 @@ def send_mail(now, fp=None, info=None, error=None):
             )
             related.attach(img_part)
         msg.attach(related)
-
-        with open(fp, "rb") as f:
-            att = MIMEBase("application", "octet-stream")
-            att.set_payload(f.read())
-            encoders.encode_base64(att)
-            att.add_header(
-                "Content-Disposition", "attachment", filename=os.path.basename(fp)
-            )
-            msg.attach(att)
 
     with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=120) as s:
         s.login(SENDER, PASS)
