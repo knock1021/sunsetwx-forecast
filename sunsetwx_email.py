@@ -30,6 +30,9 @@ FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终�
 
 SITE = "https://sunsetwx.com/"
 ALPENGLOW_URL = "https://alpenglowapp.com/forecasts/sunset/guilin-16-cn"
+SCORE_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "alpenglow_score.txt"
+)
 SETUP_SCRIPT = (
     "localStorage.setItem('clock', '24');"
     f"localStorage.setItem('location', {json.dumps(json.dumps(LOCATION))});"
@@ -126,6 +129,20 @@ def parse_alpenglow_score(text):
     return ""
 
 
+def load_fallback_score(log=print):
+    """Actions 出口被 Cloudflare 拦截时，读取仓库中由现场采集写入的评分文件。"""
+    try:
+        with open(SCORE_FILE, encoding="utf-8") as f:
+            val = f.read().strip()
+        if re.fullmatch(r"sunset-\d{1,3}%", val):
+            log("  alpenglow fallback: " + val + " (" + os.path.basename(SCORE_FILE) + ")")
+            return val
+        log("  alpenglow fallback invalid: " + val[:40])
+    except Exception as e:
+        log("  alpenglow fallback unavailable: " + repr(e))
+    return ""
+
+
 def fetch_alpenglow_score(browser, log=print):
     """每次运行现场访问 Alpenglow 桂林日落页读取评分；失败返回空串，不影响主流程。"""
     ctx = None
@@ -159,7 +176,7 @@ def fetch_alpenglow_score(browser, log=print):
                 ctx.close()
             except Exception:
                 pass
-    return ""
+    return load_fallback_score(log)
 
 
 def capture(now):
