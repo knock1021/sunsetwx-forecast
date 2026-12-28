@@ -36,9 +36,10 @@ FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终�
 SITE = "https://sunsetwx.com/"
 PREDICTOR_API = "https://sunset-predictor.com/api/v1/predict"
 PREDICTOR_PARAMS = {"city": "Guilin,CN", "lat": 25.2819, "lon": 110.2864, "lang": "zh-CN"}
+# 网站已把自定义坐标的 localStorage 键从 location 迁移到 place，并会删除旧键
 SETUP_SCRIPT = (
     "localStorage.setItem('clock', '24');"
-    f"localStorage.setItem('location', {json.dumps(json.dumps(LOCATION))});"
+    f"localStorage.setItem('place', {json.dumps(json.dumps(LOCATION))});"
 )
 
 SMTP_HOST = os.environ.get("SMTP_HOST")
@@ -182,6 +183,8 @@ def capture(now):
                 page.locator("#sunrise-run").inner_text().split()
             ),
         }
+        if info["basis"] != "Your location":
+            raise RuntimeError("SunsetWx 定位不是自定义坐标: " + repr(info["basis"]))
 
         focus_and_zoom(page, "sunset")
         focus_and_zoom(page, "sunrise")
