@@ -69,6 +69,7 @@ jobs:
           SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           SMTP_TO: ${{ secrets.SMTP_TO }}
+          SUNSET_API_KEY: ${{ secrets.SUNSET_API_KEY }}
         run: python sunsetwx_email.py
 
       - name: 保存 SkyCandy 预报缓存

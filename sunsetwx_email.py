@@ -11,6 +11,7 @@ import json
 import os
 import re
 import smtplib
+import requests
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -35,6 +36,8 @@ MID_CHINA = (0.446, 0.525)     # 放大后单击中国中部，平移微调
 FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终居中
 
 SITE = "https://sunsetwx.com/"
+PREDICTOR_API = "https://sunset-predictor.com/api/v1/predict"
+PREDICTOR_PARAMS = {"city": "Guilin,CN", "lat": 25.2819, "lon": 110.2864, "lang": "zh-CN"}
 ALPENGLOW_URL = "https://alpenglowapp.com/forecasts/sunset/guilin-16-cn"
 ALPENGLOW_SUNRISE_URL = "https://alpenglowapp.com/forecasts/sunrise/guilin-16-cn"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +56,8 @@ TO = os.environ.get("SMTP_TO")
 MAIL_READY = bool(SMTP_HOST and SENDER and PASS and TO)
 # 可选：Alpenglow 受 Cloudflare Managed Challenge 保护，Actions 出口 IP 需配置能访问该页的代理
 ALPENGLOW_PROXY = os.environ.get("ALPENGLOW_PROXY")
+# sunset-predictor API Key（GitHub Secrets: SUNSET_API_KEY），用于实时读取晚霞/朝霞评分
+PREDICTOR_KEY = os.environ.get("SUNSET_API_KEY")
 
 
 def proxy_config(raw):
@@ -185,6 +190,53 @@ def fetch_alpenglow_score(browser, url, fallback_path, log=print):
     return load_fallback_score(fallback_path, log)
 
 
+def fetch_predictor_scores(key=None, log=print):
+    """实时读取 sunset-predictor 的桂林晚霞(sunset)、朝霞(sunrise)质量评分。"""
+    key = key or PREDICTOR_KEY
+    if not key:
+        log("  predictor: SUNSET_API_KEY 未配置")
+        return "", ""
+    result = {}
+    for ptype in ("sunset", "sunrise"):
+        params = dict(PREDICTOR_PARAMS, type=ptype)
+        try:
+            resp = requests.get(
+                PREDICTOR_API,
+                params=params,
+                headers={"x-api-key": key},
+                timeout=15,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            val = data.get("score")
+            if isinstance(val, (int, float)) and 0 <= val <= 100:
+                result[ptype] = str(int(val)) + "%"
+                log(
+                    "  predictor " + ptype + ": " + result[ptype]
+                    + " (" + str(data.get("targetDate")) + ", "
+                    + str(data.get("label")) + ")"
+                )
+            else:
+                log("  predictor " + ptype + " invalid score: " + repr(val))
+        except Exception as e:
+            log("  predictor " + ptype + " ERROR: " + repr(e))
+    return result.get("sunset", ""), result.get("sunrise", "")
+
+
+def fetch_alpenglow_pair(log=print):
+    """API 不可用时的兜底：尝试 Alpenglow 页面，失败则读仓库评分文件。"""
+    proxy = proxy_config(ALPENGLOW_PROXY)
+    launch_args = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
+    if proxy:
+        launch_args["proxy"] = proxy
+    with sync_playwright() as ap:
+        ab = ap.chromium.launch(**launch_args)
+        s = fetch_alpenglow_score(ab, ALPENGLOW_URL, SCORE_FILE, log)
+        r = fetch_alpenglow_score(ab, ALPENGLOW_SUNRISE_URL, SUNRISE_SCORE_FILE, log)
+        ab.close()
+    return s, r
+
+
 def capture(now, forecast_only=False):
     """渲染原版网页并返回截图路径与页面上的时间信息。"""
     ts = now.strftime("%Y%m%d_%H%M")
@@ -250,29 +302,14 @@ def capture(now, forecast_only=False):
             full_page=True,
             clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": cut},
         )
-        proxy = proxy_config(ALPENGLOW_PROXY)
-        if proxy:
-            with sync_playwright() as ap:
-                ab = ap.chromium.launch(
-                    headless=True,
-                    args=["--no-sandbox", "--disable-dev-shm-usage"],
-                    proxy=proxy,
-                )
-                info["alpenglow_score"] = fetch_alpenglow_score(
-                    ab, ALPENGLOW_URL, SCORE_FILE
-                )
-                info["alpenglow_sunrise_score"] = fetch_alpenglow_score(
-                    ab, ALPENGLOW_SUNRISE_URL, SUNRISE_SCORE_FILE
-                )
-                ab.close()
-        else:
-            info["alpenglow_score"] = fetch_alpenglow_score(
-                browser, ALPENGLOW_URL, SCORE_FILE
-            )
-            info["alpenglow_sunrise_score"] = fetch_alpenglow_score(
-                browser, ALPENGLOW_SUNRISE_URL, SUNRISE_SCORE_FILE
-            )
         browser.close()
+    s_score, r_score = fetch_predictor_scores()
+    if not (s_score and r_score):
+        a_s, a_r = fetch_alpenglow_pair()
+        s_score = s_score or a_s
+        r_score = r_score or a_r
+    info["sunset_score"] = s_score
+    info["sunrise_score"] = r_score
     return fp, info
 
 
@@ -315,8 +352,8 @@ def send_mail(now, fp=None, info=None, error=None):
     if error:
         msg["Subject"] = "⚠️ 霞光图截图失败 — " + time_str
     else:
-        s_score = clean_text(info.get("alpenglow_score") or "")
-        r_score = clean_text(info.get("alpenglow_sunrise_score") or "")
+        s_score = clean_text(info.get("sunset_score") or "")
+        r_score = clean_text(info.get("sunrise_score") or "")
         parts = []
         if s_score:
             parts.append(s_score + " Sunset")
@@ -340,8 +377,8 @@ def send_mail(now, fp=None, info=None, error=None):
             "background:#e74c3c;"
             "background:linear-gradient(135deg,#e74c3c,#f39c12,#f1c40f);"
         )
-        s_score = clean_text(info.get("alpenglow_score") or "")
-        r_score = clean_text(info.get("alpenglow_sunrise_score") or "")
+        s_score = clean_text(info.get("sunset_score") or "")
+        r_score = clean_text(info.get("sunrise_score") or "")
         s_txt = (s_score + " " if s_score else "") + "Sunset"
         r_txt = (r_score + " " if r_score else "") + "Sunrise"
         score_line = s_txt + "&nbsp;&nbsp;" + r_txt
