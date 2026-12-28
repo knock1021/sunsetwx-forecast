@@ -206,7 +206,8 @@ def clean_text(s):
     return " ".join(s.replace("Shanghai time", "").split()).replace(" ,", ",")
 
 
-def forecast_footer(day, forecasts):
+def forecast_footer(forecasts):
+    """每个来源占两行：第一行来源名，第二行对应评分。"""
     rows = []
     for key, name, url in (
         ("skycandy", "SkyCandy", SKYCANDY_URL.replace("&", "&amp;")),
@@ -219,13 +220,12 @@ def forecast_footer(day, forecasts):
             value = f"{score}/100" if valid_score(score) else "暂不可用"
             parts.append(f"{label} {value}")
         rows.append(
-            f'<div style="margin-top:4px;"><a href="{url}">{name}</a>'
-            f'　{"　".join(parts)}</div>'
+            f'<div style="margin-top:6px;"><a href="{url}">{name}</a></div>'
+            f'<div style="padding-left:2px;">{"　".join(parts)}</div>'
         )
     return (
         '<div style="border-top:1px solid #eee;padding:12px 14px;color:#333;'
         'font-size:13px;line-height:1.5;">'
-        f"<strong>桂林朝霞与晚霞评分 · {day:%Y/%m/%d}（北京时间）</strong>"
         + "".join(rows)
         + "</div>"
     )
@@ -285,7 +285,7 @@ def send_mail(now, fp=None, info=None, error=None):
             '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
             '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送·GFS·by ZQY</p>',
             "</div>",
-            forecast_footer(now.date(), info.get("extra_forecasts", {})),
+            forecast_footer(info.get("extra_forecasts", {})),
             "</div></body></html>",
         ])
         related.attach(MIMEText(html, "html", "utf-8"))
