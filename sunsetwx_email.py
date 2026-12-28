@@ -5,7 +5,6 @@ SunsetWx - 桂林原版网页截图推送
 截图后通过 SMTP 发送邮件。
 """
 
-import argparse
 import datetime
 import json
 import os
@@ -135,7 +134,7 @@ def fetch_predictor_scores(key=None, log=print):
     return result.get("sunset", ""), result.get("sunrise", "")
 
 
-def capture(now, forecast_only=False):
+def capture(now):
     """渲染原版网页并返回截图路径与页面上的时间信息。"""
     ts = now.strftime("%Y%m%d_%H%M")
     fp = f"/tmp/sunsetwx_guilin_{ts}.png"
@@ -144,9 +143,6 @@ def capture(now, forecast_only=False):
             headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"]
         )
         extra_forecasts = collect_extra_forecasts(browser, now.date())
-        if forecast_only:
-            browser.close()
-            return None, {"extra_forecasts": extra_forecasts}
         ctx = browser.new_context(
             timezone_id="Asia/Shanghai",
             locale="en-US",
@@ -211,7 +207,6 @@ def clean_text(s):
 
 
 def forecast_footer(day, forecasts):
-    saved = forecasts.get("skycandy_saved", [])
     rows = []
     for key, name, url in (
         ("skycandy", "SkyCandy", SKYCANDY_URL.replace("&", "&amp;")),
@@ -222,8 +217,6 @@ def forecast_footer(day, forecasts):
         for event, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
             score = values.get(event)
             value = f"{score}/100" if valid_score(score) else "暂不可用"
-            if key == "skycandy" and event in saved and valid_score(score):
-                value += "（同日留存）"
             parts.append(f"{label} {value}")
         rows.append(
             f'<div style="margin-top:4px;"><a href="{url}">{name}</a>'
@@ -311,18 +304,13 @@ def send_mail(now, fp=None, info=None, error=None):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--forecast-only", action="store_true", help="只采集两家评分，不截图或发邮件")
-    args = parser.parse_args()
     now = datetime.datetime.now(BEIJING)
     ts = now.strftime("%Y%m%d_%H%M")
     print("[" + ts + "] SunsetWx start ...", flush=True)
     try:
-        fp, info = capture(now, forecast_only=args.forecast_only)
+        fp, info = capture(now)
         for k, v in info.items():
             print(f"  {k}: {v}", flush=True)
-        if args.forecast_only:
-            return
         print("[" + ts + "] screenshot -> " + fp, flush=True)
         if MAIL_READY:
             print("[" + ts + "] sending ...", flush=True)
@@ -332,7 +320,7 @@ def main():
             print("[" + ts + "] SMTP secrets 未配置，跳过发送（仅本地截图）", flush=True)
     except Exception as e:
         print("[" + ts + "] ERROR: " + repr(e), flush=True)
-        if MAIL_READY and not args.forecast_only:
+        if MAIL_READY:
             try:
                 send_mail(now, error=repr(e))
             except Exception as mail_err:

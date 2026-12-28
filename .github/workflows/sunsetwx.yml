@@ -11,11 +11,6 @@ on:
     - cron: "23 06 * * *"
     - cron: "24 12 * * *"
   workflow_dispatch:
-    inputs:
-      forecast_only:
-        description: "仅采集预报并更新缓存"
-        type: boolean
-        default: false
 
 concurrency:
   group: sunsetwx-forecast
@@ -36,33 +31,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: 缓存 Chromium
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('requirements.txt') }}
-
       - name: 安装依赖
         run: pip install -r requirements.txt
 
       - name: 安装 Chromium
         run: python -m playwright install --with-deps chromium
 
-      - name: 恢复 SkyCandy 预报缓存
-        id: skycandy-cache
-        uses: actions/cache/restore@v4
-        continue-on-error: true
-        with:
-          path: forecast-cache/skycandy.json
-          key: skycandy-forecast-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: skycandy-forecast-v1-
-
-      - name: 仅采集预报
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.forecast_only }}
-        run: python sunsetwx_email.py --forecast-only
-
       - name: 执行霞光预报推送
-        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.forecast_only }}
         env:
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
@@ -71,11 +46,3 @@ jobs:
           SMTP_TO: ${{ secrets.SMTP_TO }}
           SUNSET_API_KEY: ${{ secrets.SUNSET_API_KEY }}
         run: python sunsetwx_email.py
-
-      - name: 保存 SkyCandy 预报缓存
-        if: ${{ !cancelled() && hashFiles('forecast-cache/skycandy.json') != '' }}
-        uses: actions/cache/save@v4
-        continue-on-error: true
-        with:
-          path: forecast-cache/skycandy.json
-          key: ${{ steps.skycandy-cache.outputs.cache-primary-key }}

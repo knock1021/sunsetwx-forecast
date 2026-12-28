@@ -1,10 +1,7 @@
-"""Collect date-specific Guilin sky quality for the report footer."""
+"""Collect date-specific Guilin sky quality for the report footer, live on each run."""
 
 import datetime
-import json
 import re
-from pathlib import Path
-from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -13,7 +10,6 @@ from sunrisesunset_forecast import parse_sunrisesunset
 
 SKYCANDY_URL = "https://skycandy.app/?at=25.28,110.30&place=Guilin"
 SUNRISESUNSET_URL = "https://sunrisesunset.io/cn/guangxi-zhuang/guilin/"
-SKYCANDY_CACHE = Path(__file__).resolve().parent / "forecast-cache" / "skycandy.json"
 BEIJING = ZoneInfo("Asia/Shanghai")
 EVENTS = ("sunrise", "sunset")
 
@@ -89,57 +85,14 @@ def fetch_sunrisesunset(browser, today):
         page.close()
 
 
-def load_skycandy_snapshot(path, today):
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as error:
-        print(f"  SkyCandy cache unavailable: {error}", flush=True)
-        return {}
-    if not isinstance(raw, dict):
-        return {}
-
-    snapshot = {}
-    for day in (today, today + datetime.timedelta(days=1)):
-        values = raw.get(day.isoformat())
-        if isinstance(values, dict):
-            snapshot[day.isoformat()] = {
-                event: values[event] for event in EVENTS if valid_score(values.get(event))
-            }
-    return snapshot
-
-
-def save_skycandy_snapshot(path, snapshot):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = None
-    try:
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as pending:
-            temporary_path = Path(pending.name)
-            json.dump(snapshot, pending, sort_keys=True)
-        temporary_path.replace(path)
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
-
-
-def collect_extra_forecasts(browser, today, cache_path=SKYCANDY_CACHE):
+def collect_extra_forecasts(browser, today):
+    """每次运行只取现场实时读到的当日评分，不读写任何缓存。"""
     day = today.isoformat()
-    tomorrow = (today + datetime.timedelta(days=1)).isoformat()
-    snapshot = load_skycandy_snapshot(cache_path, today)
     try:
         current = fetch_skycandy(browser)
     except Exception as error:
         print(f"  SkyCandy unavailable: {error}", flush=True)
         current = {}
-    for event_day, readings in current.items():
-        if event_day in (day, tomorrow):
-            snapshot.setdefault(event_day, {}).update(readings)
-    if current:
-        try:
-            save_skycandy_snapshot(cache_path, snapshot)
-        except OSError as error:
-            print(f"  SkyCandy cache could not be saved: {error}", flush=True)
     print(f"  SkyCandy upcoming events: {current}", flush=True)
 
     other_scores = {}
@@ -148,9 +101,8 @@ def collect_extra_forecasts(browser, today, cache_path=SKYCANDY_CACHE):
     except Exception as error:
         print(f"  SunriseSunset.io unavailable: {error}", flush=True)
 
-    skycandy = snapshot.get(day, {})
+    skycandy = current.get(day, {})
     return {
         "skycandy": {event: skycandy.get(event) for event in EVENTS},
-        "skycandy_saved": [event for event in skycandy if event not in current.get(day, {})],
         "sunrisesunset": {event: other_scores.get(event) for event in EVENTS},
     }
