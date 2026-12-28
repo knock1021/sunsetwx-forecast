@@ -5,6 +5,7 @@ SunsetWx - 桂林原版网页截图推送
 截图后通过 SMTP 发送邮件。
 """
 
+import argparse
 import datetime
 import json
 import os
@@ -13,11 +14,16 @@ import smtplib
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from zoneinfo import ZoneInfo
 
 from playwright.sync_api import sync_playwright
 
-BEIJING = ZoneInfo("Asia/Shanghai")
+from extra_forecasts import (
+    BEIJING,
+    SKYCANDY_URL,
+    SUNRISESUNSET_URL,
+    collect_extra_forecasts,
+    valid_score,
+)
 
 # 桂林坐标（网站内置城市表没有桂林，自定义坐标时左栏显示 Times for your location）
 LOCATION = {"lat": 25.3, "lon": 110.3, "zone": "Asia/Shanghai"}
@@ -179,7 +185,7 @@ def fetch_alpenglow_score(browser, url, fallback_path, log=print):
     return load_fallback_score(fallback_path, log)
 
 
-def capture(now):
+def capture(now, forecast_only=False):
     """渲染原版网页并返回截图路径与页面上的时间信息。"""
     ts = now.strftime("%Y%m%d_%H%M")
     fp = f"/tmp/sunsetwx_guilin_{ts}.png"
@@ -187,6 +193,10 @@ def capture(now):
         browser = p.chromium.launch(
             headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"]
         )
+        extra_forecasts = collect_extra_forecasts(browser, now.date())
+        if forecast_only:
+            browser.close()
+            return None, {"extra_forecasts": extra_forecasts}
         ctx = browser.new_context(
             timezone_id="Asia/Shanghai",
             locale="en-US",
@@ -207,6 +217,7 @@ def capture(now):
             pass
 
         info = {
+            "extra_forecasts": extra_forecasts,
             "basis": page.locator("#basis").inner_text().strip(),
             "sunset_time": page.locator("#sunset-time").inner_text().strip(),
             "sunset_date": page.locator("#sunset-date").inner_text().strip(),
@@ -270,6 +281,34 @@ def clean_text(s):
     return " ".join(s.replace("Shanghai time", "").split()).replace(" ,", ",")
 
 
+def forecast_footer(day, forecasts):
+    saved = forecasts.get("skycandy_saved", [])
+    rows = []
+    for key, name, url in (
+        ("skycandy", "SkyCandy", SKYCANDY_URL.replace("&", "&amp;")),
+        ("sunrisesunset", "SunriseSunset.io", SUNRISESUNSET_URL),
+    ):
+        values = forecasts.get(key, {})
+        parts = []
+        for event, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
+            score = values.get(event)
+            value = f"{score}/100" if valid_score(score) else "暂不可用"
+            if key == "skycandy" and event in saved and valid_score(score):
+                value += "（同日留存）"
+            parts.append(f"{label} {value}")
+        rows.append(
+            f'<div style="margin-top:4px;"><a href="{url}">{name}</a>'
+            f'　{"　".join(parts)}</div>'
+        )
+    return (
+        '<div style="border-top:1px solid #eee;padding:12px 14px;color:#333;'
+        'font-size:13px;line-height:1.5;">'
+        f"<strong>桂林朝霞与晚霞评分 · {day:%Y/%m/%d}（北京时间）</strong>"
+        + "".join(rows)
+        + "</div>"
+    )
+
+
 def send_mail(now, fp=None, info=None, error=None):
     msg = MIMEMultipart("mixed")
     time_str = now.strftime("%Y/%m/%d %H:%M")
@@ -323,7 +362,9 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="padding:0;">',
             '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
             '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送·GFS·by ZQY</p>',
-            "</div></div></body></html>",
+            "</div>",
+            forecast_footer(now.date(), info.get("extra_forecasts", {})),
+            "</div></body></html>",
         ])
         related.attach(MIMEText(html, "html", "utf-8"))
         with open(fp, "rb") as f:
@@ -341,14 +382,19 @@ def send_mail(now, fp=None, info=None, error=None):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--forecast-only", action="store_true", help="只采集两家评分，不截图或发邮件")
+    args = parser.parse_args()
     now = datetime.datetime.now(BEIJING)
     ts = now.strftime("%Y%m%d_%H%M")
     print("[" + ts + "] SunsetWx start ...", flush=True)
     try:
-        fp, info = capture(now)
-        print("[" + ts + "] screenshot -> " + fp, flush=True)
+        fp, info = capture(now, forecast_only=args.forecast_only)
         for k, v in info.items():
-            print("  " + k + ": " + v, flush=True)
+            print(f"  {k}: {v}", flush=True)
+        if args.forecast_only:
+            return
+        print("[" + ts + "] screenshot -> " + fp, flush=True)
         if MAIL_READY:
             print("[" + ts + "] sending ...", flush=True)
             send_mail(now, fp=fp, info=info)
@@ -357,7 +403,7 @@ def main():
             print("[" + ts + "] SMTP secrets 未配置，跳过发送（仅本地截图）", flush=True)
     except Exception as e:
         print("[" + ts + "] ERROR: " + repr(e), flush=True)
-        if MAIL_READY:
+        if MAIL_READY and not args.forecast_only:
             try:
                 send_mail(now, error=repr(e))
             except Exception as mail_err:
