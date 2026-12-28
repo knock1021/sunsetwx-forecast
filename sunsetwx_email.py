@@ -9,7 +9,6 @@ import argparse
 import datetime
 import json
 import os
-import re
 import smtplib
 import requests
 from email.mime.image import MIMEImage
@@ -38,11 +37,6 @@ FINAL_CHINA = (0.495, 0.104)   # 再放大一级后单击中国中部，最终�
 SITE = "https://sunsetwx.com/"
 PREDICTOR_API = "https://sunset-predictor.com/api/v1/predict"
 PREDICTOR_PARAMS = {"city": "Guilin,CN", "lat": 25.2819, "lon": 110.2864, "lang": "zh-CN"}
-ALPENGLOW_URL = "https://alpenglowapp.com/forecasts/sunset/guilin-16-cn"
-ALPENGLOW_SUNRISE_URL = "https://alpenglowapp.com/forecasts/sunrise/guilin-16-cn"
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-SCORE_FILE = os.path.join(BASE_DIR, "alpenglow_score.txt")
-SUNRISE_SCORE_FILE = os.path.join(BASE_DIR, "alpenglow_sunrise_score.txt")
 SETUP_SCRIPT = (
     "localStorage.setItem('clock', '24');"
     f"localStorage.setItem('location', {json.dumps(json.dumps(LOCATION))});"
@@ -54,25 +48,8 @@ SENDER = os.environ.get("SMTP_SENDER")
 PASS = os.environ.get("SMTP_PASS")
 TO = os.environ.get("SMTP_TO")
 MAIL_READY = bool(SMTP_HOST and SENDER and PASS and TO)
-# 可选：Alpenglow 受 Cloudflare Managed Challenge 保护，Actions 出口 IP 需配置能访问该页的代理
-ALPENGLOW_PROXY = os.environ.get("ALPENGLOW_PROXY")
 # sunset-predictor API Key（GitHub Secrets: SUNSET_API_KEY），用于实时读取晚霞/朝霞评分
 PREDICTOR_KEY = os.environ.get("SUNSET_API_KEY")
-
-
-def proxy_config(raw):
-    if not raw:
-        return None
-    if "://" in raw:
-        raw = raw.split("://", 1)[1]
-    cfg = {"server": raw}
-    if "@" in raw:
-        auth, host = raw.rsplit("@", 1)
-        cfg["server"] = host
-        user, _, password = auth.partition(":")
-        cfg["username"] = user
-        cfg["password"] = password
-    return cfg
 
 
 def wait_map_loaded(page, section):
@@ -125,71 +102,6 @@ def focus_and_zoom(pg, section):
     click_at(*FINAL_CHINA, wait=1400)
 
 
-def parse_alpenglow_score(text):
-    """从 Alpenglow 页面正文提取当日日落评分，例如 58%。"""
-    patterns = [
-        r"forecast\s+(?:Great|Good|Fair|Poor),\s*(\d{1,3})%\s*quality",
-        r"\b(\d{1,3})%\s*\n\s*(?:Great|Good|Fair|Poor)\s+Quality\b",
-        r"\b(\d{1,3})%\s*(?:Great|Good|Fair|Poor)\s+Quality\b",
-    ]
-    for pat in patterns:
-        m = re.search(pat, text, re.I)
-        if m:
-            value = int(m.group(1))
-            if 0 <= value <= 100:
-                return str(value) + "%"
-    return ""
-
-
-def load_fallback_score(path, log=print):
-    """Actions 出口被 Cloudflare 拦截时，读取仓库中由现场采集写入的评分文件。"""
-    try:
-        with open(path, encoding="utf-8") as f:
-            val = f.read().strip()
-        if re.fullmatch(r"\d{1,3}%", val):
-            log("  alpenglow fallback: " + val + " (" + os.path.basename(path) + ")")
-            return val
-        log("  alpenglow fallback invalid: " + val[:40])
-    except Exception as e:
-        log("  alpenglow fallback unavailable: " + repr(e))
-    return ""
-
-
-def fetch_alpenglow_score(browser, url, fallback_path, log=print):
-    """每次运行现场访问 Alpenglow 桂林日落/日出页读取评分；失败回退到评分文件。"""
-    ctx = None
-    try:
-        ctx = browser.new_context(
-            timezone_id="Asia/Shanghai",
-            locale="en-US",
-            viewport={"width": 1280, "height": 900},
-            user_agent=(
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-            ),
-        )
-        pg = ctx.new_page()
-        resp = pg.goto(url, wait_until="domcontentloaded", timeout=45000)
-        log("  alpenglow status: " + str(resp.status if resp else "none") + " (" + url + ")")
-        for _ in range(6):
-            body = pg.locator("body").inner_text()
-            score = parse_alpenglow_score(body)
-            if score:
-                log("  alpenglow score: " + score + " (" + url + ")")
-                return score
-            pg.wait_for_timeout(4000)
-        log("  alpenglow unavailable (title=" + pg.title() + ")")
-    except Exception as e:
-        log("  alpenglow ERROR: " + repr(e))
-    finally:
-        if ctx:
-            try:
-                ctx.close()
-            except Exception:
-                pass
-    return load_fallback_score(fallback_path, log)
-
-
 def fetch_predictor_scores(key=None, log=print):
     """实时读取 sunset-predictor 的桂林晚霞(sunset)、朝霞(sunrise)质量评分。"""
     key = key or PREDICTOR_KEY
@@ -221,20 +133,6 @@ def fetch_predictor_scores(key=None, log=print):
         except Exception as e:
             log("  predictor " + ptype + " ERROR: " + repr(e))
     return result.get("sunset", ""), result.get("sunrise", "")
-
-
-def fetch_alpenglow_pair(log=print):
-    """API 不可用时的兜底：尝试 Alpenglow 页面，失败则读仓库评分文件。"""
-    proxy = proxy_config(ALPENGLOW_PROXY)
-    launch_args = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
-    if proxy:
-        launch_args["proxy"] = proxy
-    with sync_playwright() as ap:
-        ab = ap.chromium.launch(**launch_args)
-        s = fetch_alpenglow_score(ab, ALPENGLOW_URL, SCORE_FILE, log)
-        r = fetch_alpenglow_score(ab, ALPENGLOW_SUNRISE_URL, SUNRISE_SCORE_FILE, log)
-        ab.close()
-    return s, r
 
 
 def capture(now, forecast_only=False):
@@ -303,13 +201,7 @@ def capture(now, forecast_only=False):
             clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": cut},
         )
         browser.close()
-    s_score, r_score = fetch_predictor_scores()
-    if not (s_score and r_score):
-        a_s, a_r = fetch_alpenglow_pair()
-        s_score = s_score or a_s
-        r_score = r_score or a_r
-    info["sunset_score"] = s_score
-    info["sunrise_score"] = r_score
+    info["sunset_score"], info["sunrise_score"] = fetch_predictor_scores()
     return fp, info
 
 
@@ -390,7 +282,7 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="max-width:480px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden;',
             'box-shadow:0 2px 12px rgba(0,0,0,.1);">',
             '<div style="', header_bg, 'color:#fff;padding:14px 16px;">',
-            '<div style="margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;">桂林 Forecast data from Alpenglow</div>',
+            '<div style="margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;">桂林 Forecast data from Sunset-pre</div>',
             '<div style="margin:0;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;">' + score_line + '</div>',
             '<div style="margin:3px 0 0;font-size:15px;font-weight:700;line-height:1.4;">' + time_str + '</div>',
             '<div style="margin-top:8px;font-size:12px;line-height:1.6;font-weight:600;color:#fff;">桂林 Forecast data from SunsetWx</div>',
