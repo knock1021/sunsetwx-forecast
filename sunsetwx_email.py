@@ -215,6 +215,7 @@ def forecast_footer(forecasts):
     for key, name, url in (
         ("skycandy", "SkyCandy", SKYCANDY_URL.replace("&", "&amp;")),
         ("sunrisesunset", "SunriseSunset.io", SUNRISESUNSET_URL),
+        ("sunsetscore", "Sunset-score", "https://sunset-score.com"),
     ):
         values = forecasts.get(key, {})
         parts = []

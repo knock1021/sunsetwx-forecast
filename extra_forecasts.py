@@ -4,12 +4,15 @@ import datetime
 import re
 from zoneinfo import ZoneInfo
 
+import requests
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from sunrisesunset_forecast import parse_sunrisesunset
 
 SKYCANDY_URL = "https://skycandy.app/?at=25.28,110.30&place=Guilin"
 SUNRISESUNSET_URL = "https://sunrisesunset.io/cn/guangxi-zhuang/guilin/"
+SUNSET_SCORE_API = "https://api.sunset-score.com/v1/api/forecast"
+SUNSET_SCORE_PARAMS = {"latitude": 25.3, "longitude": 110.3, "days": 1}
 BEIJING = ZoneInfo("Asia/Shanghai")
 EVENTS = ("sunrise", "sunset")
 
@@ -85,6 +88,19 @@ def fetch_sunrisesunset(browser, today):
         page.close()
 
 
+def fetch_sunset_score():
+    """现场读取 sunset-score.com 的桂林朝霞/晚霞评分，不读写任何缓存。"""
+    resp = requests.get(SUNSET_SCORE_API, params=SUNSET_SCORE_PARAMS, timeout=15)
+    resp.raise_for_status()
+    scores = {"sunset": None, "sunrise": None}
+    for item in resp.json().get("results", []):
+        event = str(item.get("type", "")).lower()
+        value = item.get("score")
+        if event in scores and valid_score(value):
+            scores[event] = value
+    return scores
+
+
 def collect_extra_forecasts(browser, today):
     """每次运行只取现场实时读到的当日评分，不读写任何缓存。"""
     day = today.isoformat()
@@ -101,8 +117,16 @@ def collect_extra_forecasts(browser, today):
     except Exception as error:
         print(f"  SunriseSunset.io unavailable: {error}", flush=True)
 
+    sunset_score = {}
+    try:
+        sunset_score = fetch_sunset_score()
+    except Exception as error:
+        print(f"  Sunset-score unavailable: {error}", flush=True)
+    print(f"  Sunset-score: {sunset_score}", flush=True)
+
     skycandy = current.get(day, {})
     return {
         "skycandy": {event: skycandy.get(event) for event in EVENTS},
         "sunrisesunset": {event: other_scores.get(event) for event in EVENTS},
+        "sunsetscore": {event: sunset_score.get(event) for event in EVENTS},
     }
