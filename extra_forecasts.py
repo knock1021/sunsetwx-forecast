@@ -89,15 +89,26 @@ def fetch_sunrisesunset(browser, today):
 
 
 def fetch_sunset_score():
-    """现场读取 sunset-score.com 的桂林朝霞/晚霞评分，不读写任何缓存。"""
+    """现场读取 sunset-score.com 的桂林朝霞/晚霞评分及其对应本地日期，不读写任何缓存。"""
     resp = requests.get(SUNSET_SCORE_API, params=SUNSET_SCORE_PARAMS, timeout=15)
     resp.raise_for_status()
-    scores = {"sunset": None, "sunrise": None}
+    scores = {"sunset": None, "sunrise": None, "date": None}
+    dates = {}
     for item in resp.json().get("results", []):
         event = str(item.get("type", "")).lower()
         value = item.get("score")
         if event in scores and valid_score(value):
             scores[event] = value
+            when = item.get("timeUTC")
+            if isinstance(when, str):
+                try:
+                    local = datetime.datetime.fromisoformat(
+                        when.replace("Z", "+00:00")
+                    ).astimezone(BEIJING)
+                    dates[event] = local.date().isoformat()
+                except ValueError:
+                    pass
+    scores["date"] = dates.get("sunset") or dates.get("sunrise")
     return scores
 
 
@@ -126,7 +137,10 @@ def collect_extra_forecasts(browser, today):
 
     skycandy = current.get(day, {})
     return {
-        "skycandy": {event: skycandy.get(event) for event in EVENTS},
-        "sunrisesunset": {event: other_scores.get(event) for event in EVENTS},
-        "sunsetscore": {event: sunset_score.get(event) for event in EVENTS},
+        "skycandy": {"date": day, **{event: skycandy.get(event) for event in EVENTS}},
+        "sunrisesunset": {"date": day, **{event: other_scores.get(event) for event in EVENTS}},
+        "sunsetscore": {
+            "date": sunset_score.get("date"),
+            **{event: sunset_score.get(event) for event in EVENTS},
+        },
     }

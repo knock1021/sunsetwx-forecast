@@ -218,13 +218,20 @@ def forecast_footer(forecasts):
         ("sunsetscore", "Sunset-score", "https://sunset-score.com"),
     ):
         values = forecasts.get(key, {})
+        day_tag = ""
+        date_str = values.get("date")
+        if isinstance(date_str, str):
+            try:
+                day_tag = f" {datetime.date.fromisoformat(date_str).day}号"
+            except ValueError:
+                pass
         parts = []
         for event, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
             score = values.get(event)
             value = f"{score}/100" if valid_score(score) else "暂不可用"
             parts.append(f"{label} {value}")
         rows.append(
-            f'<div style="margin-top:6px;"><a href="{url}">{name}</a></div>'
+            f'<div style="margin-top:6px;"><a href="{url}">{name}</a>{day_tag}</div>'
             f'<div style="padding-left:2px;">{"　".join(parts)}</div>'
         )
     return (
