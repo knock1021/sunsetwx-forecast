@@ -135,9 +135,18 @@ def collect_extra_forecasts(browser, today):
         print(f"  Sunset-score unavailable: {error}", flush=True)
     print(f"  Sunset-score: {sunset_score}", flush=True)
 
-    skycandy = current.get(day, {})
+    # 优先取当日评分；当日事件已过时取现场显示的最近一次预报日期，不用缓存回填
+    if day in current:
+        skycandy_day = day
+        skycandy = current[day]
+    elif current:
+        skycandy_day = min(current)
+        skycandy = current[skycandy_day]
+    else:
+        skycandy_day = day
+        skycandy = {}
     return {
-        "skycandy": {"date": day, **{event: skycandy.get(event) for event in EVENTS}},
+        "skycandy": {"date": skycandy_day, **{event: skycandy.get(event) for event in EVENTS}},
         "sunrisesunset": {"date": day, **{event: other_scores.get(event) for event in EVENTS}},
         "sunsetscore": {
             "date": sunset_score.get("date"),
