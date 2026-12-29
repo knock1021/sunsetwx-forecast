@@ -229,7 +229,7 @@ def forecast_footer(forecasts, today):
                 ("sunrise", "Sunrise", 64),
             ):
                 score = day_values.get(event)
-                value = f"{score}/100" if valid_score(score) else "暂无"
+                value = f"{score}/100" if valid_score(score) else "&nbsp;&nbsp;/100"
                 cells.append(
                     f'<td style="width:{width}px;padding:0;">{label}</td>'
                     f'<td style="width:66px;padding:0;">{value}</td>'
