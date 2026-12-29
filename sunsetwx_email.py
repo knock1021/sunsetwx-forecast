@@ -210,7 +210,7 @@ def clean_text(s):
 
 
 def forecast_footer(forecasts, today):
-    """每个来源一行标题，再按当天及未来两天各占一行；缺失留空，列宽固定对齐。"""
+    """每个来源一行标题，再按当天及未来两天各占一行；缺失写暂无，列宽固定对齐。"""
     rows = []
     target_days = [today + datetime.timedelta(days=offset) for offset in range(3)]
     for key, name, url in (
@@ -229,7 +229,7 @@ def forecast_footer(forecasts, today):
                 ("sunrise", "Sunrise", 64),
             ):
                 score = day_values.get(event)
-                value = f"{score}/100" if valid_score(score) else ""
+                value = f"{score}/100" if valid_score(score) else "暂无"
                 cells.append(
                     f'<td style="width:{width}px;padding:0;">{label}</td>'
                     f'<td style="width:66px;padding:0;">{value}</td>'
