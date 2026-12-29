@@ -209,31 +209,27 @@ def clean_text(s):
     return " ".join(s.replace("Shanghai time", "").split()).replace(" ,", ",")
 
 
-def forecast_footer(forecasts):
-    """每个来源占两行：第一行来源名，第二行对应评分。"""
+def forecast_footer(forecasts, today):
+    """每个来源一行标题，再按当天及未来两天各占一行；缺失写暂不可用。"""
     rows = []
+    target_days = [today + datetime.timedelta(days=offset) for offset in range(3)]
     for key, name, url in (
         ("skycandy", "SkyCandy", SKYCANDY_URL.replace("&", "&amp;")),
         ("sunrisesunset", "SunriseSunset.io", SUNRISESUNSET_URL),
         ("sunsetscore", "Sunset-score", "https://sunset-score.com"),
     ):
         values = forecasts.get(key, {})
-        day_tag = ""
-        date_str = values.get("date")
-        if isinstance(date_str, str):
-            try:
-                day_tag = f" {datetime.date.fromisoformat(date_str).day}号"
-            except ValueError:
-                pass
-        parts = []
-        for event, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
-            score = values.get(event)
-            value = f"{score}/100" if valid_score(score) else "暂不可用"
-            parts.append(f"{label} {value}")
-        rows.append(
-            f'<div style="margin-top:6px;"><a href="{url}">{name}</a>{day_tag}</div>'
-            f'<div style="padding-left:2px;">{"　".join(parts)}</div>'
-        )
+        rows.append(f'<div style="margin-top:6px;"><a href="{url}">{name}</a></div>')
+        for day in target_days:
+            day_values = values.get(day.isoformat(), {})
+            parts = []
+            for event, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
+                score = day_values.get(event)
+                value = f"{score}/100" if valid_score(score) else "暂不可用"
+                parts.append(f"{label} {value}")
+            rows.append(
+                f'<div style="padding-left:2px;">{day.day}号　{"　".join(parts)}</div>'
+            )
     return (
         '<div style="border-top:1px solid #eee;padding:12px 14px;color:#333;'
         'font-size:13px;line-height:1.5;">'
@@ -295,7 +291,7 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="padding:0;">',
             '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
             "</div>",
-            forecast_footer(info.get("extra_forecasts", {})),
+            forecast_footer(info.get("extra_forecasts", {}), now.date()),
             '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送·by ZQY</p>',
             "</div></body></html>",
         ])

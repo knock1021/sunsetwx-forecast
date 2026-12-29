@@ -12,7 +12,7 @@ from sunrisesunset_forecast import parse_sunrisesunset
 SKYCANDY_URL = "https://skycandy.app/?at=25.28,110.30&place=Guilin"
 SUNRISESUNSET_URL = "https://sunrisesunset.io/cn/guangxi-zhuang/guilin/"
 SUNSET_SCORE_API = "https://api.sunset-score.com/v1/api/forecast"
-SUNSET_SCORE_PARAMS = {"latitude": 25.3, "longitude": 110.3, "days": 1}
+SUNSET_SCORE_PARAMS = {"latitude": 25.3, "longitude": 110.3, "days": 3}
 BEIJING = ZoneInfo("Asia/Shanghai")
 EVENTS = ("sunrise", "sunset")
 
@@ -83,38 +83,35 @@ def fetch_sunrisesunset(browser, today):
         if response is None or not response.ok:
             status = response.status if response else "no response"
             raise RuntimeError(f"HTTP {status}")
-        return parse_sunrisesunset(response.text(), today)
+        return parse_sunrisesunset(response.text(), today, days=3)
     finally:
         page.close()
 
 
 def fetch_sunset_score():
-    """现场读取 sunset-score.com 的桂林朝霞/晚霞评分及其对应本地日期，不读写任何缓存。"""
+    """现场读取 sunset-score.com 的桂林逐日朝霞/晚霞评分，不读写任何缓存。"""
     resp = requests.get(SUNSET_SCORE_API, params=SUNSET_SCORE_PARAMS, timeout=15)
     resp.raise_for_status()
-    scores = {"sunset": None, "sunrise": None, "date": None}
-    dates = {}
+    readings = {}
     for item in resp.json().get("results", []):
         event = str(item.get("type", "")).lower()
         value = item.get("score")
-        if event in scores and valid_score(value):
-            scores[event] = value
-            when = item.get("timeUTC")
-            if isinstance(when, str):
-                try:
-                    local = datetime.datetime.fromisoformat(
-                        when.replace("Z", "+00:00")
-                    ).astimezone(BEIJING)
-                    dates[event] = local.date().isoformat()
-                except ValueError:
-                    pass
-    scores["date"] = dates.get("sunset") or dates.get("sunrise")
-    return scores
+        when = item.get("timeUTC")
+        if event not in EVENTS or not isinstance(when, str) or not valid_score(value):
+            continue
+        try:
+            local = datetime.datetime.fromisoformat(
+                when.replace("Z", "+00:00")
+            ).astimezone(BEIJING)
+        except ValueError:
+            continue
+        readings.setdefault(local.date().isoformat(), {})[event] = value
+    return readings
 
 
 def collect_extra_forecasts(browser, today):
-    """每次运行只取现场实时读到的当日评分，不读写任何缓存。"""
-    day = today.isoformat()
+    """每次运行只取现场实时读到的当天及未来两天评分，不读写任何缓存。"""
+    target_days = [(today + datetime.timedelta(days=offset)).isoformat() for offset in range(3)]
     try:
         current = fetch_skycandy(browser)
     except Exception as error:
@@ -127,6 +124,7 @@ def collect_extra_forecasts(browser, today):
         other_scores = fetch_sunrisesunset(browser, today)
     except Exception as error:
         print(f"  SunriseSunset.io unavailable: {error}", flush=True)
+    print(f"  SunriseSunset.io: {other_scores}", flush=True)
 
     sunset_score = {}
     try:
@@ -135,21 +133,14 @@ def collect_extra_forecasts(browser, today):
         print(f"  Sunset-score unavailable: {error}", flush=True)
     print(f"  Sunset-score: {sunset_score}", flush=True)
 
-    # 优先取当日评分；当日事件已过时取现场显示的最近一次预报日期，不用缓存回填
-    if day in current:
-        skycandy_day = day
-        skycandy = current[day]
-    elif current:
-        skycandy_day = min(current)
-        skycandy = current[skycandy_day]
-    else:
-        skycandy_day = day
-        skycandy = {}
     return {
-        "skycandy": {"date": skycandy_day, **{event: skycandy.get(event) for event in EVENTS}},
-        "sunrisesunset": {"date": day, **{event: other_scores.get(event) for event in EVENTS}},
-        "sunsetscore": {
-            "date": sunset_score.get("date"),
-            **{event: sunset_score.get(event) for event in EVENTS},
-        },
+        key: {
+            day: {event: source.get(day, {}).get(event) for event in EVENTS}
+            for day in target_days
+        }
+        for key, source in (
+            ("skycandy", current),
+            ("sunrisesunset", other_scores),
+            ("sunsetscore", sunset_score),
+        )
     }

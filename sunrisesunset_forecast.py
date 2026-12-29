@@ -1,7 +1,7 @@
-"""Read today's sunrise and sunset quality scores from SunriseSunset.io."""
+"""Read sunrise and sunset quality scores from SunriseSunset.io for upcoming days."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from html.parser import HTMLParser
 
 
@@ -74,20 +74,31 @@ def _forecast_score(cell: str) -> int | None:
     return score if score <= 100 else None
 
 
-def parse_sunrisesunset(html: str, day: date) -> dict[str, int | None]:
-    """Return the forecast for the requested local day, with None for missing scores."""
+def parse_sunrisesunset(
+    html: str, day: date, days: int = 3
+) -> dict[str, dict[str, int | None]]:
+    """Return daily forecasts for the requested local day and following days."""
     page = _ForecastHTML()
     page.feed(html)
     page.close()
 
-    scores = {"sunrise": None, "sunset": None}
-    if page.today != day.isoformat() or not page.rows:
-        return scores
+    if page.today != day.isoformat() or len(page.rows) < 2:
+        return {}
     if [cell.casefold() for cell in page.rows[0]] != ["day", "sunrise", "sunset"]:
-        return scores
+        return {}
 
     today_label = f"today {_MONTHS[day.month - 1]} {day.day}"
-    for row in page.rows[1:]:
-        if len(row) == 3 and row[0].casefold() == today_label:
-            return {"sunrise": _forecast_score(row[1]), "sunset": _forecast_score(row[2])}
-    return scores
+    if page.rows[1][0].casefold() != today_label:
+        return {}
+
+    readings = {}
+    for offset in range(days):
+        index = 1 + offset
+        if index >= len(page.rows) or len(page.rows[index]) != 3:
+            break
+        row_date = day + timedelta(days=offset)
+        readings[row_date.isoformat()] = {
+            "sunrise": _forecast_score(page.rows[index][1]),
+            "sunset": _forecast_score(page.rows[index][2]),
+        }
+    return readings
