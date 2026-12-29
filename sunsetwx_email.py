@@ -210,7 +210,7 @@ def clean_text(s):
 
 
 def forecast_footer(forecasts, today):
-    """每个来源一行标题，再按当天及未来两天各占一行；缺失写暂不可用。"""
+    """每个来源一行标题，再按当天及未来两天各占一行；缺失留空，列宽固定对齐。"""
     rows = []
     target_days = [today + datetime.timedelta(days=offset) for offset in range(3)]
     for key, name, url in (
@@ -220,16 +220,30 @@ def forecast_footer(forecasts, today):
     ):
         values = forecasts.get(key, {})
         rows.append(f'<div style="margin-top:6px;"><a href="{url}">{name}</a></div>')
+        day_rows = []
         for day in target_days:
             day_values = values.get(day.isoformat(), {})
-            parts = []
-            for event, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
+            cells = []
+            for event, label, width in (
+                ("sunset", "Sunset", 56),
+                ("sunrise", "Sunrise", 64),
+            ):
                 score = day_values.get(event)
-                value = f"{score}/100" if valid_score(score) else "暂不可用"
-                parts.append(f"{label} {value}")
-            rows.append(
-                f'<div style="padding-left:2px;">{day.day}号　{"　".join(parts)}</div>'
+                value = f"{score}/100" if valid_score(score) else ""
+                cells.append(
+                    f'<td style="width:{width}px;padding:0;">{label}</td>'
+                    f'<td style="width:66px;padding:0;">{value}</td>'
+                )
+            day_rows.append(
+                '<tr><td style="width:44px;padding:0;">' + str(day.day) + "号</td>"
+                + "".join(cells)
+                + "</tr>"
             )
+        rows.append(
+            '<table style="border-collapse:collapse;table-layout:fixed;">'
+            + "".join(day_rows)
+            + "</table>"
+        )
     return (
         '<div style="border-top:1px solid #eee;padding:12px 14px;color:#333;'
         'font-size:13px;line-height:1.5;">'
