@@ -52,15 +52,99 @@ MAIL_READY = bool(SMTP_HOST and SENDER and PASS and TO)
 PREDICTOR_KEY = os.environ.get("SUNSET_API_KEY")
 
 
-def wait_map_loaded(page, section):
+MAP_ATTEMPTS = 3  # 遇到 Cloudflare / Turnstile 挑战时最多换全新会话重试几次
+
+
+def wait_map_loaded(page, section, timeout=45000):
+    """兼容 SunsetWx 现在的 canvas 地图和旧版 img 地图。"""
     page.wait_for_function(
         """(sec) => {
-            const img = document.getElementById(sec + '-image');
-            return img && !img.hidden && img.complete && img.naturalWidth > 0;
+            const el = document.getElementById(sec + '-image');
+            if (!el || el.hidden) return false;
+            if (el.tagName === 'IMG') return el.complete && el.naturalWidth > 0;
+            if (el.tagName === 'CANVAS') {
+                try {
+                    const d = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
+                    for (let i = 3; i < d.length; i += 64) if (d[i] > 0) return true;
+                    return false;
+                } catch (e) {
+                    return el.width > 0 && el.height > 0;
+                }
+            }
+            return false;
         }""",
         arg=section,
-        timeout=60000,
+        timeout=timeout,
     )
+
+
+def cf_blocked(page):
+    """识别 Cloudflare 拦截页或 Turnstile 要求人工交互的状态。"""
+    try:
+        return page.evaluate(
+            """() => {
+                const title = document.title || '';
+                const text = (document.body?.innerText || '').slice(0, 500);
+                const asking = !!document.querySelector('#check[data-asking]');
+                return /just a moment|attention required|checking your browser|verify you are human/i
+                    .test(title + text) || asking;
+            }"""
+        )
+    except Exception:
+        return False
+
+
+def open_sunsetwx(browser):
+    """打开原版页；遇 Turnstile/Cloudflare 挑战换全新会话重试。
+
+    返回 (ctx, page, error)：error 非空表示地图未就绪，但 page 仍可能带有可用的文字信息。
+    """
+    last_ctx = last_page = None
+    last_error = None
+    for attempt in range(1, MAP_ATTEMPTS + 1):
+        ctx = browser.new_context(
+            timezone_id="Asia/Shanghai",
+            locale="en-US",
+            viewport=VIEWPORT,
+            device_scale_factor=1,
+        )
+        ctx.add_init_script(SETUP_SCRIPT)
+        page = ctx.new_page()
+        try:
+            resp = page.goto(SITE, wait_until="domcontentloaded", timeout=45000)
+            if resp is not None and resp.status >= 400:
+                raise RuntimeError("SunsetWx HTTP " + str(resp.status))
+            try:
+                wait_map_loaded(page, "sunset")
+                wait_map_loaded(page, "sunrise")
+            except Exception as map_err:
+                if cf_blocked(page):
+                    raise RuntimeError(
+                        "SunsetWx 触发 Cloudflare/Turnstile 校验: " + repr(map_err)
+                    )
+                raise
+            if last_ctx is not None:
+                last_ctx.close()
+            return ctx, page, None
+        except Exception as e:
+            last_error = e
+            print(
+                f"  SunsetWx 第 {attempt}/{MAP_ATTEMPTS} 次打开失败: {e!r}",
+                flush=True,
+            )
+            if last_ctx is not None:
+                last_ctx.close()
+            last_ctx, last_page = ctx, page
+    return last_ctx, last_page, last_error
+
+
+def safe_text(page, selector):
+    """单个字段读取失败时只留空，不影响其余字段与邮件其他部分。"""
+    try:
+        return " ".join(page.locator(selector).inner_text(timeout=4000).split())
+    except Exception as e:
+        print(f"  {selector} unavailable: {e!r}", flush=True)
+        return ""
 
 
 def focus_and_zoom(pg, section):
@@ -136,70 +220,88 @@ def fetch_predictor_scores(key=None, log=print):
 
 
 def capture(now):
-    """渲染原版网页并返回截图路径与页面上的时间信息。"""
+    """渲染原版网页并返回截图路径与页面信息；任何单项失败只降级该项，不影响其余信息。"""
     ts = now.strftime("%Y%m%d_%H%M")
     fp = f"/tmp/sunsetwx_guilin_{ts}.png"
+    warnings = []
     with sync_playwright() as p:
         browser = p.chromium.launch(
             headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"]
         )
         extra_forecasts = collect_extra_forecasts(browser, now.date())
-        ctx = browser.new_context(
-            timezone_id="Asia/Shanghai",
-            locale="en-US",
-            viewport=VIEWPORT,
-            device_scale_factor=1,
-        )
-        ctx.add_init_script(SETUP_SCRIPT)
-        page = ctx.new_page()
-        page.goto(SITE, wait_until="domcontentloaded", timeout=60000)
-        wait_map_loaded(page, "sunset")
-        wait_map_loaded(page, "sunrise")
-        try:
-            page.wait_for_function(
-                "() => document.getElementById('sunset-run')?.textContent.includes('Forecast data from')",
-                timeout=15000,
-            )
-        except Exception:
-            pass
+        ctx, page, map_error = open_sunsetwx(browser)
 
         info = {
             "extra_forecasts": extra_forecasts,
-            "basis": page.locator("#basis").inner_text().strip(),
-            "sunset_time": page.locator("#sunset-time").inner_text().strip(),
-            "sunset_date": page.locator("#sunset-date").inner_text().strip(),
-            "sunrise_time": page.locator("#sunrise-time").inner_text().strip(),
-            "sunrise_date": page.locator("#sunrise-date").inner_text().strip(),
-            "sunset_caption": " ".join(
-                page.locator("#sunset-caption").inner_text().split()
-            ),
-            "sunrise_caption": " ".join(
-                page.locator("#sunrise-caption").inner_text().split()
-            ),
-            "sunset_run": " ".join(
-                page.locator("#sunset-run").inner_text().split()
-            ),
-            "sunrise_run": " ".join(
-                page.locator("#sunrise-run").inner_text().split()
-            ),
+            "basis": "",
+            "sunset_time": "",
+            "sunset_date": "",
+            "sunrise_time": "",
+            "sunrise_date": "",
+            "sunset_caption": "",
+            "sunrise_caption": "",
+            "sunset_run": "",
+            "sunrise_run": "",
+            "warnings": warnings,
         }
-        if info["basis"] != "Your location":
-            raise RuntimeError("SunsetWx 定位不是自定义坐标: " + repr(info["basis"]))
+        if page is not None:
+            if map_error:
+                warnings.append("SunsetWx 地图暂不可用")
+            for key in (
+                "basis",
+                "sunset_time",
+                "sunset_date",
+                "sunrise_time",
+                "sunrise_date",
+                "sunset_caption",
+                "sunrise_caption",
+                "sunset_run",
+                "sunrise_run",
+            ):
+                info[key] = safe_text(page, "#" + key.replace("_", "-"))
 
-        focus_and_zoom(page, "sunset")
-        focus_and_zoom(page, "sunrise")
+            if info["basis"] and info["basis"] != "Your location":
+                # 避免把其他城市的地图当作桂林发出，只省略截图，其余信息照常展示
+                warnings.append("SunsetWx 定位为 " + info["basis"] + "，已省略地图")
+                print("  SunsetWx 定位异常: " + repr(info["basis"]), flush=True)
+            elif not map_error:
+                zoom_ok = True
+                for section in ("sunset", "sunrise"):
+                    try:
+                        focus_and_zoom(page, section)
+                    except Exception as e:
+                        zoom_ok = False
+                        warnings.append(section + " 地图放大失败")
+                        print(f"  {section} focus_and_zoom ERROR: {e!r}", flush=True)
+                if zoom_ok:
+                    # 只截到「What the maps show」之前，不含说明区与页脚
+                    try:
+                        works = page.locator("section.works").bounding_box(timeout=5000)
+                        if not works:
+                            raise RuntimeError("找不到 section.works，网页结构可能已变化")
+                        cut = int(works["y"] - 16)
+                        page.screenshot(
+                            path=fp,
+                            full_page=True,
+                            clip={
+                                "x": 0,
+                                "y": 0,
+                                "width": VIEWPORT["width"],
+                                "height": cut,
+                            },
+                        )
+                    except Exception as e:
+                        fp = None
+                        warnings.append("SunsetWx 截图失败")
+                        print(f"  screenshot ERROR: {e!r}", flush=True)
+        else:
+            warnings.append("SunsetWx 网页暂不可用")
 
-        # 只截到「What the maps show」之前，不含说明区与页脚
-        works = page.locator("section.works").bounding_box()
-        if not works:
-            raise RuntimeError("找不到 section.works，网页结构可能已变化")
-        cut = int(works["y"] - 16)
-        page.screenshot(
-            path=fp,
-            full_page=True,
-            clip={"x": 0, "y": 0, "width": VIEWPORT["width"], "height": cut},
-        )
+        if ctx is not None:
+            ctx.close()
         browser.close()
+    if fp is None or not os.path.exists(fp):
+        fp = None
     info["sunset_score"], info["sunrise_score"] = fetch_predictor_scores()
     return fp, info
 
@@ -304,20 +406,28 @@ def send_mail(now, fp=None, info=None, error=None):
             '<div style="font-size:12px;line-height:1.6;color:#fff;"><strong>' + run_line + '</strong></div>',
             "</div>",
             '<div style="padding:0;">',
-            '<img src="cid:page_card" style="width:100%;height:auto;display:block;">',
+            (
+                '<img src="cid:page_card" style="width:100%;height:auto;display:block;">'
+                if fp
+                else '<div style="padding:18px 16px;color:#888;font-size:12px;line-height:1.6;">'
+                + "SunsetWx 原版地图暂不可用（"
+                + "、".join(info.get("warnings") or ["部分数据读取失败"])
+                + "），其余实时数据正常展示。</div>"
+            ),
             "</div>",
             forecast_footer(info.get("extra_forecasts", {}), now.date()),
             '<p style="color:#bbb;font-size:10px;margin:0;padding:10px 14px;text-align:center;">每6小时推送·by ZQY</p>',
             "</div></body></html>",
         ])
         related.attach(MIMEText(html, "html", "utf-8"))
-        with open(fp, "rb") as f:
-            img_part = MIMEImage(f.read(), _subtype="png")
-            img_part.add_header("Content-ID", "<page_card>")
-            img_part.add_header(
-                "Content-Disposition", "inline", filename="sunsetwx_guilin.png"
-            )
-            related.attach(img_part)
+        if fp:
+            with open(fp, "rb") as f:
+                img_part = MIMEImage(f.read(), _subtype="png")
+                img_part.add_header("Content-ID", "<page_card>")
+                img_part.add_header(
+                    "Content-Disposition", "inline", filename="sunsetwx_guilin.png"
+                )
+                related.attach(img_part)
         msg.attach(related)
 
     with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=120) as s:
@@ -333,7 +443,7 @@ def main():
         fp, info = capture(now)
         for k, v in info.items():
             print(f"  {k}: {v}", flush=True)
-        print("[" + ts + "] screenshot -> " + fp, flush=True)
+        print("[" + ts + "] screenshot -> " + (fp or "无（其余信息照常发送）"), flush=True)
         if MAIL_READY:
             print("[" + ts + "] sending ...", flush=True)
             send_mail(now, fp=fp, info=info)
